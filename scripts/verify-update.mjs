@@ -45,7 +45,7 @@ function check(name, ok, extra = '') {
 }
 
 // A test launched from a TUI tool shell must not inherit its real launcher.
-for (const key of ['DSH_TUI_LAUNCHER_PATH', 'DSH_TUI_LAUNCHER_VERSION', 'DSH_TUI_UPDATE_LAUNCHER']) delete process.env[key]
+for (const key of ['DSH_TUI_LAUNCHER_PATH', 'DSH_TUI_LAUNCHER_VERSION', 'DSH_TUI_UPDATE_LAUNCHER', 'DSH_TUI_UPDATE_MANAGED_BY']) delete process.env[key]
 
 const {
   installedTuiVersion,
@@ -155,6 +155,7 @@ function copyUpdateModule(dstDir) {
   mkdirSync(join(dstDir, 'backends', 'shared'), { recursive: true })
   mkdirSync(join(dstDir, 'dsh-adapter'), { recursive: true })
   cpSync(compiledModulePath, join(dstDir, 'update.js'))
+  cpSync(new URL('../lib/types/updateManagement.js', import.meta.url), join(dstDir, 'updateManagement.js'))
   cpSync(new URL('../lib/types/updateProcess.js', import.meta.url), join(dstDir, 'updateProcess.js'))
   cpSync(new URL('../lib/types/windowsInstaller.js', import.meta.url), join(dstDir, 'windowsInstaller.js'))
   // #1844: update.js now imports the neutral engine planner and the host
@@ -1842,6 +1843,34 @@ check(
     // the real npmjs registry (and making this test network-dependent).
     process.env.PATH = stubDir
     const cliMod = await import(`${pathToFileURL(join(pkgRoot, 'lib', 'types', 'update.js'))}?probe=cli`)
+    const originalFetch = globalThis.fetch
+    const originalStderr = process.stderr.write
+    let requests = 0
+    let refusal = ''
+    try {
+      globalThis.fetch = async () => {
+        requests += 1
+        return Response.json({ version: '3.0.0' })
+      }
+      check('unmanaged: a missing deployment hint permits registry checks',
+        (await cliMod.checkForTuiUpdate())?.latest === '3.0.0' && requests > 0)
+      requests = 0
+      process.env.DSH_TUI_UPDATE_MANAGED_BY = '  '
+      check('unmanaged: a blank deployment hint permits registry checks',
+        (await cliMod.checkForTuiUpdate())?.latest === '3.0.0' && requests > 0)
+      requests = 0
+      process.env.DSH_TUI_UPDATE_MANAGED_BY = '  update via deployment  '
+      check('managed: background update check is silent and skips the registry',
+        await cliMod.checkForTuiUpdate() === undefined && requests === 0)
+      process.stderr.write = chunk => { refusal += String(chunk); return true }
+      const result = await cliMod.cliUpdate('dsh-tui')
+      check('managed: CLI refuses before registry lookup and prints the deployment hint',
+        result === 1 && requests === 0 && refusal.includes('update via deployment'))
+    } finally {
+      delete process.env.DSH_TUI_UPDATE_MANAGED_BY
+      process.stderr.write = originalStderr
+      globalThis.fetch = originalFetch
+    }
     let captured = ''
     const origWrite = process.stdout.write.bind(process.stdout)
     process.stdout.write = chunk => { captured += String(chunk); return true }

@@ -12,6 +12,7 @@ import valid from 'semver/functions/valid.js'
 import validRange from 'semver/ranges/valid.js'
 import { shellQuote } from './utils/shellQuote.js'
 import { DATA_DIR } from './utils/paths.js'
+import { updateManagedBy } from './updateManagement.js'
 import { stripResumeArgs } from './sessionHistory.js'
 import { flushUsageStats } from './usageStats.js'
 import { HOST_ENTRY_DELEGATED_ENV, HOST_ENTRY_PATH_ENV, KERNEL_SWITCH_HANDOFF_ENV, RESUME_BACKEND_ENV, RESUME_RETRY_ENV, hostEntryDisabled, parseBackendId, type KernelBackendId } from './kernelPrefs.js'
@@ -81,6 +82,7 @@ export const GLOBAL_LAUNCHER_VERSION_ENV = 'DSH_TUI_LAUNCHER_VERSION'
 export const LAUNCHER_ABSENT_ENV = 'DSH_TUI_LAUNCHER_ABSENT'
 /** `DSH_TUI_UPDATE_LAUNCHER=0` skips the launcher step (pinned installs, diagnosis). */
 export const UPDATE_LAUNCHER_ENV = 'DSH_TUI_UPDATE_LAUNCHER'
+
 /**
  * env marker set on the /restart replacement: its boot logs to restart.log
  * (ordinary launches stay silent, so the file is restart-only evidence).
@@ -1059,6 +1061,7 @@ export async function resolveTuiUpdateTarget(signal?: AbortSignal): Promise<TuiU
  * or blocks the interactive TUI.
  */
 export async function checkForTuiUpdate(): Promise<TuiUpdateInfo | undefined> {
+  if (updateManagedBy()) return undefined
   // Callers start this during the first render; the first `fetch()` loads
   // undici synchronously, so yield first and let that cost land after the frame.
   await new Promise<void>(resolve => setImmediate(resolve))
@@ -4265,6 +4268,11 @@ export async function updateTuiAndRestart(
  * @returns Process exit code: 0 on success or already-latest, 1 otherwise.
  */
 export async function cliUpdate(profile: string): Promise<number> {
+  const managed = updateManagedBy()
+  if (managed) {
+    process.stderr.write(`${t('update-managed', { by: managed })}\n`)
+    return 1
+  }
   const plan = await resolveUpdatePlan()
   const state = updatePlanState(plan)
   if (state === 'blocked') {

@@ -39,6 +39,13 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { x as extractTar } from 'tar'
 
+const cliCommand = process.argv[2]
+const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
+if (cliCommand === 'update' && updateHint) {
+  await new Promise(resolve => process.stderr.write(`${updateHint}\n`, resolve))
+  process.exit(1)
+}
+
 const require = createRequire(import.meta.url)
 const fs = require('node:fs')
 const {
@@ -157,7 +164,7 @@ function ensureProfile() {
 }
 
 // Clean up Windows .old backup file from a previous update
-if (process.platform === 'win32') {
+if (process.platform === 'win32' && !updateHint) {
   try {
     const oldBinary = `${process.execPath}.old`
     if (existsSync(oldBinary)) rmSync(oldBinary, { force: true })
@@ -168,7 +175,6 @@ if (process.platform === 'win32') {
 
 await ensureRuntimeReady()
 const cliEntry = join(tuiRoot, 'cli', 'entry.mjs')
-const cliCommand = process.argv.slice(2)[0]
 if (['cli', 'run', '-p', '--print', 'session', 'models', 'skills', 'mcp', 'auth', 'capabilities', 'dsh'].includes(cliCommand)) {
   // Bypass TUI profile initialization. The standalone cache supplies the same
   // independently shipped CLI; DSH owns its own headless profile and home.

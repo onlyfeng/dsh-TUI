@@ -29,6 +29,8 @@ dsh-tui   # or short alias: dst
 
 Sign in via `/auth` or `/provider` (or set `DEEPSEEK_API_KEY`), and run `/update` anytime for a one-shot aligned upgrade. Full setup and troubleshooting: [Getting started](docs/getting-started.en.md).
 
+For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the update instructions users should see when they run `/update` or `dsh-tui update`. This also disables background update checks.
+
 > **Windows security note**: the default Windows profile runs with `danger-full-access` and `never` approval. Tighten it before launching near sensitive credentials or untrusted repos — see [Permissions and security boundary](docs/architecture.en.md#permissions-and-security-boundary).
 
 <br>

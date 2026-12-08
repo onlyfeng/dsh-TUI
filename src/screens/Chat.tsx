@@ -1,6 +1,8 @@
 import React from 'react'
 import { t, getLang, setLang, isLang, writeLangPref, readLangPref, subscribeLang, LANGS, type Lang } from '../i18n.js'
 import { checkForTuiUpdate, installedTuiVersion } from '../update.js'
+import { updateManagedBy } from '../updateManagement.js'
+import { MAX_ROWS } from '../channel/transcript.js'
 import { installedKernelVersion } from '../dsh-adapter/contract.js'
 import { readThemePref } from '../themePrefs.js'
 import { presetOverrideFromEnv, readPresetPref } from '../presetPrefs.js'
@@ -4368,9 +4370,16 @@ export function Chat({
         channel.pushLocal('/mcp', channel.mcpStatus())
         return true
       }
-      case 'update':
+      case 'update': {
         setHelpOpen(false)
-        if (onUpdate === undefined) {
+        const managed = updateManagedBy()
+        if (managed) {
+          const report = t('update-managed', { by: managed })
+          const lines = report.split(/\r\n|[\r\n]/u)
+          // One row for the command and, if needed, one for the continuation hint.
+          if (lines.length >= MAX_ROWS) lines.splice(MAX_ROWS - 2, lines.length, t('update-managed-more'))
+          channel.pushLocal('/update', lines, { lineLimit: report.length, preserveWhitespace: true })
+        } else if (onUpdate === undefined) {
           channel.notify(t('update-unavailable'), { color: 'warning' })
         } else if (channel.working) {
           channel.notify(t(WORKING_GATE_NOTICES.update), { color: 'warning' })
@@ -4379,6 +4388,7 @@ export function Chat({
           onUpdate()
         }
         return true
+      }
       case 'reload': {
         // pi-style soft reload: re-read the persisted preference files
         // (~/.dsh-tui/{theme,lang,agent-preset,model,working-activity}.json)

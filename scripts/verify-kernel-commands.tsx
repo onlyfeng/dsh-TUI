@@ -58,9 +58,10 @@ async function boot(current: typeof ids[number], fullscreen = false, columns = 1
     submit: () => { submits += 1; return Promise.resolve({ accepted: true }) },
   }
   const ctx = { on: () => () => undefined, get: () => undefined, logger: { warn: () => undefined, info: () => undefined, debug: () => undefined } } as never
+  let rejectStartup!: (error: Error) => void
   const channel = createChannel(ctx, session, {
     model: 'fixture', provider: '', cwd: process.cwd(), activity: false,
-    ...(starting ? { startup: new Promise<never>(() => undefined) } : {}),
+    ...(starting ? { startup: new Promise<never>((_, reject) => { rejectStartup = reject }) } : {}),
   })
   const switches: string[] = []
   let probeCalls = 0
@@ -102,7 +103,7 @@ async function boot(current: typeof ids[number], fullscreen = false, columns = 1
   }
   const emit = (event: AgentEvent): void => { for (const listener of listeners) listener([event], { replay: false }) }
   return {
-    channel, switches, command, notice, view, resolveProbe, rejectProbe,
+    channel, switches, command, notice, view, resolveProbe, rejectProbe, rejectStartup,
     probeCalls: () => probeCalls, submits: () => submits,
     working: () => emit({ type: 'turn.start', turn: 1, origin: 'user', time: 1 }),
     idle: () => emit({ type: 'turn.end', turn: 1, reason: { kind: 'completed' }, time: 2 }),
@@ -142,6 +143,24 @@ for (const launchpad of [false, true]) {
   const h = await boot('codex', true, 42, launchpad, true)
   try {
     check('startup channel is not ready', !h.channel.ready)
+    if (launchpad) {
+      h.rejectStartup(new Error('test startup failed'))
+      check('the backend reported its startup failure', await settled(() => h.channel.rows.some(row =>
+        row.kind === 'notice' && row.text.includes('test startup failed'))))
+    }
+    const savedManager = process.env.DSH_TUI_UPDATE_MANAGED_BY
+    try {
+      delete process.env.DSH_TUI_UPDATE_MANAGED_BY
+      check('unmanaged update still waits for the backend', !isBootSafeCommand('update'))
+      const hint = 'Run release-tool update'
+      process.env.DSH_TUI_UPDATE_MANAGED_BY = hint
+      await h.command('update')
+      check('managed /update renders before the backend is ready',
+        await settled(() => h.view().replace(/\s+/gu, '').includes(hint.replace(/\s+/gu, ''))) && !h.channel.ready && h.submits() === 0, h.view())
+    } finally {
+      if (savedManager === undefined) delete process.env.DSH_TUI_UPDATE_MANAGED_BY
+      else process.env.DSH_TUI_UPDATE_MANAGED_BY = savedManager
+    }
     await h.command('dsh')
     check('DSH switches without waiting for optional detection', await settled(() => h.switches.join() === 'dsh'), h.view())
     await h.command('claude')
