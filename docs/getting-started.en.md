@@ -230,6 +230,8 @@ diagnostics, a profile plugin inventory, and repair guidance.
 
 ## Update to the latest version
 
+If a deployment tool manages your installation, enter `/update` to see its update instructions in the conversation. Running `dsh-tui update` in a terminal prints the same instructions and exits with status `1`. The deployment tool supplies these instructions through `DSH_TUI_UPDATE_MANAGED_BY`.
+
 The project moves fast. One `/update` (or `dsh-tui update`) aligns **one
 mutually compatible set** across three layers and verifies it; the in-TUI
 `/update` then restarts and resumes the session, while `dsh-tui update` only

@@ -216,6 +216,8 @@ dsh 意外结束时，安全模式提供只读的环境诊断、profile 插件�
 
 ## 更新到最新版本
 
+如果安装由外部部署工具维护，输入 `/update` 可在会话里查看该工具提供的更新步骤。在终端运行 `dsh-tui update` 也会显示这些步骤，并返回退出码 `1`。部署工具通过 `DSH_TUI_UPDATE_MANAGED_BY` 提供说明。
+
 项目迭代很快。一次 `/update`（或 `dsh-tui update`）会把**同一套互相兼容的版本**
 对齐到三层并校验；TUI 内的 `/update` 校验后自动重启并恢复会话，`dsh-tui update`
 只对齐、不进入 TUI、不重启：

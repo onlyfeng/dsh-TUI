@@ -34,7 +34,7 @@ if(process.argv[2]==='--child'){
   if(process.platform==='win32')writeFileSync(join(bin,tool+'.cmd'),`@echo off\r\n"${process.execPath}" "${join(bin,tool+'.mjs')}" %*\r\nexit /b %ERRORLEVEL%\r\n`)
   else{writeFileSync(join(bin,tool),'#!/usr/bin/env node\n'+stub);chmodSync(join(bin,tool),0o755)}
  }
- for(const key of ['DSH_TUI_LAUNCHER_PATH','DSH_TUI_LAUNCHER_VERSION','DSH_TUI_LAUNCHER_ABSENT','DSH_TUI_UPDATE_LAUNCHER','DSH_TUI_STANDALONE','DSH_TUI_STANDALONE_BINARY'])delete process.env[key]
+ for(const key of ['DSH_TUI_LAUNCHER_PATH','DSH_TUI_LAUNCHER_VERSION','DSH_TUI_LAUNCHER_ABSENT','DSH_TUI_UPDATE_LAUNCHER','DSH_TUI_UPDATE_MANAGED_BY','DSH_TUI_STANDALONE','DSH_TUI_STANDALONE_BINARY'])delete process.env[key]
  process.env.DSH_TUI_UPDATE_ENGINE='0'
  process.env.DSH_HOME=join(root,mode,'dsh-home')
  process.env.NPM_CONFIG_REGISTRY='https://fixture.invalid'
