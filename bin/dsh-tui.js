@@ -52,7 +52,9 @@ if (process.platform === 'linux') {
   }
 }
 
-if (process.platform === 'win32' && process.env.DSH_TUI_STANDALONE_BINARY && process.argv[2] !== 'safe') {
+// Check before Windows backup cleanup and before bootstrapping an absent or older profile.
+const managedUpdate = process.argv[2] === 'update' && process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
+if (process.platform === 'win32' && process.env.DSH_TUI_STANDALONE_BINARY && process.argv[2] !== 'safe' && !managedUpdate) {
   try {
     const oldBinary = `${process.env.DSH_TUI_STANDALONE_BINARY}.old`
     if (existsSync(oldBinary)) rmSync(oldBinary, { force: true })
@@ -542,6 +544,10 @@ const MSG = {
       keyMissing: '未设置——环境变量与 DSH 凭据库中都没有 DEEPSEEK_API_KEY',
       missing: '缺失',
     },
+  },
+  updateManaged: {
+    en: by => `This installation is managed externally. To update: ${by}`,
+    zh: by => `此安装由部署工具管理。更新方式：${by}`,
   },
   updateUnavailable: {
     en:
@@ -1547,6 +1553,10 @@ if (subcommand === 'safe') {
 // 编译产物缺失或没有 cliUpdate 导出（半更新的旧版）给手工升级指引退出 1。
 // 判定先于工作区目标嗅探：cwd 里名为 update 的文件不再被当成路径。
 if (subcommand === 'update') {
+  if (managedUpdate) {
+    console.error(msg('updateManaged')(managedUpdate))
+    process.exit(1)
+  }
   if (!profileReady()) bootstrapProfile()
   {
     const probe = spawnSync(...cmd('dsh', ['--version']), { stdio: 'pipe', ...shellOpt })

@@ -25,7 +25,7 @@
  * 运行：pnpm build && node scripts/verify-launcher.mjs
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -562,6 +562,37 @@ check('host entry: DSH goes to the entry by default; an unusable dsh falls back 
 resetStubLog()
 r = runEntry([], { DSH_TUI_HOST_ENTRY: '0' })
 check('host entry: DSH_TUI_HOST_ENTRY=0 keeps DSH on dsh --profile too', launchCalls().length === 1 && !hostFallback(r))
+
+// A managed install must refuse even the first update, before bootstrapping a profile.
+{
+  const emptyHome = mkdtempSync(join(tmp, 'managed-home-'))
+  const hint = 'deploy through the fixture manager'
+  const binary = join(tmp, 'managed-binary')
+  writeFileSync(`${binary}.old`, 'deployment backup')
+  resetStubLog()
+  const result = runBin(['update'], { DSH_HOME: emptyHome, DSH_TUI_UPDATE_MANAGED_BY: hint, DSH_TUI_STANDALONE_BINARY: binary })
+  check('managed update: exits 1 and prints the deployment hint', result.status === 1 && result.stderr.includes(hint))
+  check('managed update: leaves the empty home intact and never probes dsh', readdirSync(emptyHome).length === 0 && stubCalls().length === 0)
+  check('managed update: preserves the deployment backup', readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
+
+  // The portable entry uses process.execPath for its Windows backup. Point it at the fixture.
+  const portable = spawnSync(process.execPath, [
+    '--import', 'data:text/javascript,process.execPath=process.env.DSH_TUI_STANDALONE_BINARY',
+    join(root, 'standalone', 'entry.mjs'), 'update',
+  ], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      DSH_TUI_UPDATE_MANAGED_BY: hint,
+      DSH_TUI_STANDALONE_BINARY: binary,
+      DSH_TUI_STANDALONE_CACHE: join(emptyHome, 'cache'),
+      DSH_TUI_STANDALONE_HOME: join(emptyHome, 'profile'),
+    },
+  })
+  check('portable managed update: exits 1 with the deployment hint', portable.status === 1 && portable.stderr.includes(hint))
+  check('portable managed update: preserves the cache, profile and backup',
+    readdirSync(emptyHome).length === 0 && existsSync(`${binary}.old`) && readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
+}
 
 // An update may still have pending I/O when it returns its exit code (#1115).
 const updateLib = join(home, PKG_DIR, 'lib', 'types')

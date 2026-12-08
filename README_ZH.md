@@ -30,6 +30,8 @@ dsh-tui   # 或短别名 dst
 
 启动后通过 `/auth`、`/provider` 登录账号（或配置 `DEEPSEEK_API_KEY`），有更新时输入 `/update` 一键对齐整套版本。详见 [安装与快速开始](docs/getting-started.md)。
 
+如果安装由外部工具维护，可将 `DSH_TUI_UPDATE_MANAGED_BY` 设为更新说明。`/update` 和 `dsh-tui update` 会显示这段说明，同时停用后台更新检查。
+
 > **Windows 安全提示**：Windows 默认 profile 策略为 `danger-full-access` 且免审批，操作敏感凭证或不可信仓库前请先收紧权限。详见 [权限与安全边界](docs/architecture.md#权限与安全边界)。
 
 <br>

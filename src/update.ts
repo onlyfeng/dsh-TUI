@@ -81,6 +81,12 @@ export const GLOBAL_LAUNCHER_VERSION_ENV = 'DSH_TUI_LAUNCHER_VERSION'
 export const LAUNCHER_ABSENT_ENV = 'DSH_TUI_LAUNCHER_ABSENT'
 /** `DSH_TUI_UPDATE_LAUNCHER=0` skips the launcher step (pinned installs, diagnosis). */
 export const UPDATE_LAUNCHER_ENV = 'DSH_TUI_UPDATE_LAUNCHER'
+
+/** Update instructions supplied by the deployment that owns this installation. */
+export function updateManagedBy(): string | undefined {
+  return process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim() || undefined
+}
+
 /**
  * env marker set on the /restart replacement: its boot logs to restart.log
  * (ordinary launches stay silent, so the file is restart-only evidence).
@@ -1059,6 +1065,7 @@ export async function resolveTuiUpdateTarget(signal?: AbortSignal): Promise<TuiU
  * or blocks the interactive TUI.
  */
 export async function checkForTuiUpdate(): Promise<TuiUpdateInfo | undefined> {
+  if (updateManagedBy()) return undefined
   // Callers start this during the first render; the first `fetch()` loads
   // undici synchronously, so yield first and let that cost land after the frame.
   await new Promise<void>(resolve => setImmediate(resolve))
@@ -4265,6 +4272,11 @@ export async function updateTuiAndRestart(
  * @returns Process exit code: 0 on success or already-latest, 1 otherwise.
  */
 export async function cliUpdate(profile: string): Promise<number> {
+  const managed = updateManagedBy()
+  if (managed) {
+    process.stderr.write(`${t('update-managed', { by: managed })}\n`)
+    return 1
+  }
   const plan = await resolveUpdatePlan()
   const state = updatePlanState(plan)
   if (state === 'blocked') {
