@@ -177,6 +177,12 @@ try {
     const output = channel.rows.filter(row => row.kind === 'local-output').map(row => row.text)
     check('managed /update preserves each report line and quoted spaces',
       output.join('\n') === t('update-managed', { by: hint }).replace(/\r\n/gu, '\n'), output.join('\n'))
+    process.env.DSH_TUI_UPDATE_MANAGED_BY = Array.from({ length: 601 }, (_, i) => `Step ${i + 1}`).join('\n')
+    await typeLine('/update')
+    stdin.write('\r')
+    check('a 601-line update report stays within the local row budget and points to the full CLI output',
+      await settled(() => channel.rows.at(-1)?.text === t('update-managed-more'))
+        && channel.rows.filter(row => row.kind === 'local' || row.kind === 'local-output').length === 600 && updateCalls === 0)
     delete process.env.DSH_TUI_UPDATE_MANAGED_BY
     await typeLine('/update')
     stdin.write('\r')

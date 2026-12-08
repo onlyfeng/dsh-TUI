@@ -42,7 +42,7 @@ import { x as extractTar } from 'tar'
 const cliCommand = process.argv[2]
 const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
 if (cliCommand === 'update' && updateHint) {
-  console.error(updateHint)
+  await new Promise(resolve => process.stderr.write(`${updateHint}\n`, resolve))
   process.exit(1)
 }
 
@@ -164,7 +164,7 @@ function ensureProfile() {
 }
 
 // Clean up Windows .old backup file from a previous update
-if (process.platform === 'win32') {
+if (process.platform === 'win32' && !updateHint) {
   try {
     const oldBinary = `${process.execPath}.old`
     if (existsSync(oldBinary)) rmSync(oldBinary, { force: true })

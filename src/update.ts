@@ -12,6 +12,7 @@ import valid from 'semver/functions/valid.js'
 import validRange from 'semver/ranges/valid.js'
 import { shellQuote } from './utils/shellQuote.js'
 import { DATA_DIR } from './utils/paths.js'
+import { updateManagedBy } from './updateManagement.js'
 import { stripResumeArgs } from './sessionHistory.js'
 import { flushUsageStats } from './usageStats.js'
 import { HOST_ENTRY_DELEGATED_ENV, HOST_ENTRY_PATH_ENV, KERNEL_SWITCH_HANDOFF_ENV, RESUME_BACKEND_ENV, RESUME_RETRY_ENV, hostEntryDisabled, parseBackendId, type KernelBackendId } from './kernelPrefs.js'
@@ -81,11 +82,6 @@ export const GLOBAL_LAUNCHER_VERSION_ENV = 'DSH_TUI_LAUNCHER_VERSION'
 export const LAUNCHER_ABSENT_ENV = 'DSH_TUI_LAUNCHER_ABSENT'
 /** `DSH_TUI_UPDATE_LAUNCHER=0` skips the launcher step (pinned installs, diagnosis). */
 export const UPDATE_LAUNCHER_ENV = 'DSH_TUI_UPDATE_LAUNCHER'
-
-/** Update instructions supplied by the deployment that owns this installation. */
-export function updateManagedBy(): string | undefined {
-  return process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim() || undefined
-}
 
 /**
  * env marker set on the /restart replacement: its boot logs to restart.log

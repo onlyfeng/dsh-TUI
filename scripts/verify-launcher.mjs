@@ -566,32 +566,59 @@ check('host entry: DSH_TUI_HOST_ENTRY=0 keeps DSH on dsh --profile too', launchC
 // A managed install must refuse even the first update, before bootstrapping a profile.
 {
   const emptyHome = mkdtempSync(join(tmp, 'managed-home-'))
-  const hint = 'deploy through the fixture manager'
+  const hint = '部署说明 '.repeat(2048) + 'deploy through the fixture manager'
   const binary = join(tmp, 'managed-binary')
+  // Keep the write pending past the current tick even on Windows' synchronous pipes.
+  const deferStderr = join(tmp, 'defer-stderr.cjs')
+  writeFileSync(deferStderr, `
+    const write = process.stderr.write.bind(process.stderr)
+    process.stderr.write = (...args) => {
+      setImmediate(() => write(...args))
+      return false
+    }
+  `)
   writeFileSync(`${binary}.old`, 'deployment backup')
   resetStubLog()
-  const result = runBin(['update'], { DSH_HOME: emptyHome, DSH_TUI_UPDATE_MANAGED_BY: hint, DSH_TUI_STANDALONE_BINARY: binary })
+  const managedEnv = { DSH_HOME: emptyHome, DSH_TUI_UPDATE_MANAGED_BY: hint, DSH_TUI_STANDALONE_BINARY: binary }
+  const result = runBin(['update'], { ...managedEnv, NODE_OPTIONS: `--require "${deferStderr.replaceAll('\\', '/')}"` })
   check('managed update: exits 1 and prints the deployment hint', result.status === 1 && result.stderr.includes(hint))
   check('managed update: leaves the empty home intact and never probes dsh', readdirSync(emptyHome).length === 0 && stubCalls().length === 0)
   check('managed update: preserves the deployment backup', readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
 
   // The portable entry uses process.execPath for its Windows backup. Point it at the fixture.
-  const portable = spawnSync(process.execPath, [
+  const runPortable = (args, extraEnv = {}) => spawnSync(process.execPath, [
+    '--require', deferStderr,
     '--import', 'data:text/javascript,process.execPath=process.env.DSH_TUI_STANDALONE_BINARY',
-    join(root, 'standalone', 'entry.mjs'), 'update',
+    join(root, 'standalone', 'entry.mjs'), ...args,
   ], {
     encoding: 'utf8',
     env: {
       ...process.env,
-      DSH_TUI_UPDATE_MANAGED_BY: hint,
-      DSH_TUI_STANDALONE_BINARY: binary,
+      ...managedEnv,
       DSH_TUI_STANDALONE_CACHE: join(emptyHome, 'cache'),
       DSH_TUI_STANDALONE_HOME: join(emptyHome, 'profile'),
+      ...extraEnv,
     },
   })
+  const portable = runPortable(['update'])
   check('portable managed update: exits 1 with the deployment hint', portable.status === 1 && portable.stderr.includes(hint))
   check('portable managed update: preserves the cache, profile and backup',
     readdirSync(emptyHome).length === 0 && existsSync(`${binary}.old`) && readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
+
+  if (isWin) {
+    // Stop the portable entry at the cache step, immediately after its backup cleanup.
+    // Both normal startup and --version reach this step without needing a bundled archive.
+    const blockedCache = join(tmp, 'managed-cache-file')
+    writeFileSync(blockedCache, 'fixture')
+    for (const args of [[], ['--version']]) {
+      const command = args[0] ?? 'startup'
+      const npm = runBin(args, { ...managedEnv, DSH_HOME: home })
+      check(`managed ${command}: preserves the deployment backup`, npm.status === 0 && existsSync(`${binary}.old`))
+      const result = runPortable(args, { DSH_TUI_STANDALONE_CACHE: blockedCache })
+      check(`portable managed ${command}: reaches runtime preparation with the backup intact`,
+        result.status === 1 && result.stderr.includes(blockedCache) && existsSync(`${binary}.old`))
+    }
+  }
 }
 
 // An update may still have pending I/O when it returns its exit code (#1115).

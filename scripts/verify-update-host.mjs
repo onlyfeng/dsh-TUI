@@ -37,12 +37,13 @@ const LAUNCHER_PATH_BACKUP = process.env.DSH_TUI_LAUNCHER_PATH
 const LAUNCHER_VERSION_BACKUP = process.env.DSH_TUI_LAUNCHER_VERSION
 const ENGINE_SWITCH_BACKUP = process.env.DSH_TUI_UPDATE_ENGINE
 const LAUNCHER_SWITCH_BACKUP = process.env.DSH_TUI_UPDATE_LAUNCHER
+const MANAGED_BY_BACKUP = process.env.DSH_TUI_UPDATE_MANAGED_BY
 const originalFetch = globalThis.fetch
 // A shell spawned from a dsh-tui session carries the session's launcher
 // markers; every fixture here resolves its own target, so inherited values
 // would make the update write to the developer's REAL global launcher while
 // the assertions still passed. Restored in the finally block.
-for (const key of ['DSH_TUI_LAUNCHER_PATH', 'DSH_TUI_LAUNCHER_VERSION', 'DSH_TUI_UPDATE_LAUNCHER', 'DSH_TUI_UPDATE_ENGINE']) {
+for (const key of ['DSH_TUI_LAUNCHER_PATH', 'DSH_TUI_LAUNCHER_VERSION', 'DSH_TUI_UPDATE_LAUNCHER', 'DSH_TUI_UPDATE_ENGINE', 'DSH_TUI_UPDATE_MANAGED_BY']) {
   delete process.env[key]
 }
 
@@ -1445,7 +1446,7 @@ process.exit(0)
     HOME: HOME_BACKUP, USERPROFILE: USERPROFILE_BACKUP, DSH_HOME: DSH_HOME_BACKUP, PATH: PATH_BACKUP,
     NPM_CONFIG_REGISTRY: REGISTRY_BACKUP, DSH_TUI_LAUNCHER_PATH: LAUNCHER_PATH_BACKUP,
     DSH_TUI_LAUNCHER_VERSION: LAUNCHER_VERSION_BACKUP, DSH_TUI_UPDATE_ENGINE: ENGINE_SWITCH_BACKUP,
-    DSH_TUI_UPDATE_LAUNCHER: LAUNCHER_SWITCH_BACKUP,
+    DSH_TUI_UPDATE_LAUNCHER: LAUNCHER_SWITCH_BACKUP, DSH_TUI_UPDATE_MANAGED_BY: MANAGED_BY_BACKUP,
   })) {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value

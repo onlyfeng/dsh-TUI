@@ -155,6 +155,7 @@ function copyUpdateModule(dstDir) {
   mkdirSync(join(dstDir, 'backends', 'shared'), { recursive: true })
   mkdirSync(join(dstDir, 'dsh-adapter'), { recursive: true })
   cpSync(compiledModulePath, join(dstDir, 'update.js'))
+  cpSync(new URL('../lib/types/updateManagement.js', import.meta.url), join(dstDir, 'updateManagement.js'))
   cpSync(new URL('../lib/types/updateProcess.js', import.meta.url), join(dstDir, 'updateProcess.js'))
   cpSync(new URL('../lib/types/windowsInstaller.js', import.meta.url), join(dstDir, 'windowsInstaller.js'))
   // #1844: update.js now imports the neutral engine planner and the host

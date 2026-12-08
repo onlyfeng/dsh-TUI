@@ -15,6 +15,7 @@ export type { LocalCommand, LocalizedDescriptions, CommandCompletion } from './a
  */
 
 import { getLang, tOr } from './i18n.js'
+import { updateManagedBy } from './updateManagement.js'
 
 /** One child in a slash-command tree contributed by a local feature/plugin. */
 export interface CommandCompletionNode {
@@ -301,7 +302,7 @@ const BOOT_SAFE_COMMAND_NAMES: ReadonlySet<string> = new Set([
 
 /** Whether a command name (no slash) may run before the channel is ready. */
 export function isBootSafeCommand(name: string): boolean {
-  return BOOT_SAFE_COMMAND_NAMES.has(name)
+  return BOOT_SAFE_COMMAND_NAMES.has(name) || (name === 'update' && updateManagedBy() !== undefined)
 }
 
 /**
