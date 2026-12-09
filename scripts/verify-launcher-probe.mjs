@@ -22,8 +22,8 @@ const cleanupSelfTest = process.argv[2] === '--cleanup-self-test'
 const sourceBin = resolve(process.argv[cleanupSelfTest ? 3 : 2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'dsh-tui.js'))
 const source = readFileSync(sourceBin, 'utf8')
 if (process.platform === 'win32') {
-  console.error('This fixture requires POSIX process-group cleanup; Windows verification is not implemented.')
-  process.exit(2)
+  console.log('SKIP: POSIX process-group cleanup; Windows verification is not implemented.')
+  process.exit(0)
 }
 const tmp = mkdtempSync(join(tmpdir(), 'verify-launcher-probe-'))
 const home = join(tmp, 'home')

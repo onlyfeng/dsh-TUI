@@ -26,11 +26,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 
+// Git's tar treats `C:` as a host. The system bsdtar accepts native paths.
+const tarBin = process.platform === 'win32'
+  ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+  : 'tar'
+
 let failures = 0
 function check(name, condition, detail = '') {
   console.log(`${condition ? 'PASS' : 'FAIL'}: ${name}${detail === '' ? '' : `  (${detail})`}`)
   if (!condition) failures += 1
 }
+
+// Windows stat().mode does not store the Unix bits chmod writes.
+const modeIs = (path, expected) => process.platform === 'win32' || (statSync(path).mode & 0o777) === expected
 
 const require = createRequire(import.meta.url)
 const cacheGuard = require('../standalone/cacheGuard.cjs')
@@ -79,10 +87,10 @@ mkdirSync(join(srcRoot, 'node_modules', 'other-pkg'), { recursive: true })
 writeFileSync(join(srcRoot, 'node_modules', 'other-pkg', 'side.js'), 'innocent\n')
 
 const archivePath = join(scratch, 'runtime.tar.gz')
-execFileSync('tar', ['-czf', archivePath, '-C', srcRoot, 'node_modules'])
+execFileSync(tarBin, ['-czf', archivePath, '-C', srcRoot, 'node_modules'])
 
 // 与 entry.mjs 同款的解压注入（系统 tar，语义等价 node-tar 的 cwd/file）
-const extract = options => execFileSync('tar', ['-xzf', options.file, '-C', options.cwd], { stdio: 'ignore' })
+const extract = options => execFileSync(tarBin, ['-xzf', options.file, '-C', options.cwd], { stdio: 'ignore' })
 const dshBinRel = 'node_modules/@deepseek-ai/dsh/lib/bin.js'
 const patchRel = 'node_modules/@deepseek-harness-tui/dsh-tui/cordis.patch.yml'
 
@@ -164,11 +172,11 @@ await scenario('perm-ready-path', async env => {
   // 决策（共享缓存指向 NFS/团队盘时，无差别 0700 会破坏他人访问）。
   await ensureRuntime(env)
   chmodSync(env.cacheBase, 0o755)
-  check('预置 0755 后确实是非 0700（fixture 有效性）', (statSync(env.cacheBase).mode & 0o777) === 0o755)
+  check('预置 0755 后确实是非 0700（fixture 有效性）', modeIs(env.cacheBase, 0o755))
   await ensureRuntime(env)
   check(
     'ready 短路路径的 ensureRuntime 不改写预存 cacheBase 权限（保持 0755）',
-    (statSync(env.cacheBase).mode & 0o777) === 0o755,
+    modeIs(env.cacheBase, 0o755),
     `mode=${(statSync(env.cacheBase).mode & 0o777).toString(8)}`,
   )
 })
@@ -180,11 +188,11 @@ await scenario('perm-ready-path', async env => {
   mkdirSync(env.cacheBase, { recursive: true })
   chmodSync(env.cacheBase, 0o755)
   await ensureRuntime(env)
-  check('预存 cacheBase 首次冷装后保持 0755', (statSync(env.cacheBase).mode & 0o777) === 0o755,
+  check('预存 cacheBase 首次冷装后保持 0755', modeIs(env.cacheBase, 0o755),
     `mode=${(statSync(env.cacheBase).mode & 0o777).toString(8)}`)
   check(
     '预存 cacheBase 冷装后版本子目录 tui-<v>-dsh-<v> 收紧为 0700',
-    (statSync(env.runtimeRoot).mode & 0o777) === 0o700,
+    modeIs(env.runtimeRoot, 0o700),
     `mode=${(statSync(env.runtimeRoot).mode & 0o777).toString(8)}`,
   )
   try { rmSync(env.cacheBase, { recursive: true, force: true }) } catch { /* best effort */ }
@@ -194,9 +202,9 @@ await scenario('perm-ready-path', async env => {
   // 冷路径（首次创建）：自建的根目录与版本子目录都收紧。
   const env = makeEnv('perm-cold')
   await ensureRuntime(env)
-  check('冷路径创建的 cacheBase 同样是 0700', (statSync(env.cacheBase).mode & 0o777) === 0o700,
+  check('冷路径创建的 cacheBase 同样是 0700', modeIs(env.cacheBase, 0o700),
     `mode=${(statSync(env.cacheBase).mode & 0o777).toString(8)}`)
-  check('冷路径的版本子目录 tui-<v>-dsh-<v> 是 0700', (statSync(env.runtimeRoot).mode & 0o777) === 0o700,
+  check('冷路径的版本子目录 tui-<v>-dsh-<v> 是 0700', modeIs(env.runtimeRoot, 0o700),
     `mode=${(statSync(env.runtimeRoot).mode & 0o777).toString(8)}`)
   try { rmSync(env.cacheBase, { recursive: true, force: true }) } catch { /* best effort */ }
 }

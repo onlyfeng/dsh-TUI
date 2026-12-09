@@ -254,7 +254,11 @@ const stateTmp = mkdtempSync(join(tmpdir(), 'verify-handoff-atomic-'))
     check('e2e die-pre-ready: restartTui resolves the child code (7) with the failed/boot-failure path',
       result !== undefined && JSON.parse(result).code === 7, stderr.slice(-200))
   }
-  {
+  if (process.platform === 'win32') {
+    // process.kill(pid, 'SIGINT') terminates the parent. It does not raise
+    // the catchable SIGINT the handoff parent ignores on a POSIX console.
+    console.log('SKIP e2e interrupt-pre-ready (Windows cannot deliver a catchable SIGINT to another process)')
+  } else {
     const run = runParent('interrupt-pre-ready')
     const text = run.stdout ?? ''
     const stderr = run.stderr ?? ''
