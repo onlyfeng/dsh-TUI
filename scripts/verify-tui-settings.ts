@@ -119,7 +119,10 @@ const rewritten = JSON.parse(readFileSync(fresh, 'utf8')) as { values: { whale?:
 check('a write over a broken document drops the unreadable mark', rewritten.values.whale === false && rewritten.imported === undefined, rewritten)
 check('the first write over a broken document keeps the original bytes beside it',
   corruptBackups().length === 1 && readFileSync(join(root, 'fresh', corruptBackups()[0]!), 'utf8') === '{ broken', corruptBackups())
-check('the backup is private', (statSync(join(root, 'fresh', corruptBackups()[0]!)).mode & 0o777) === 0o600)
+// writeFileSync's mode is a Unix permission. Windows reports a fixed mode
+// and does not store 0o600, so the privacy bit is only asserted there.
+const backupMode = statSync(join(root, 'fresh', corruptBackups()[0]!)).mode & 0o777
+check('the backup is private', process.platform === 'win32' || backupMode === 0o600, backupMode.toString(8))
 check('the recovery is visible to callers',
   ((broken.describe().find(row => row.ns === 'dsh-tui')!.warning as { id?: string; backup?: string } | undefined)?.backup
     === join(root, 'fresh', corruptBackups()[0]!)))

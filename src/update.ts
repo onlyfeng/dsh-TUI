@@ -668,7 +668,7 @@ export function windowsExtractPlan(downloadPath: string, extractDir: string, tar
 /** Probe for the Windows 10+ built-in bsdtar (missing on older LTSC images). */
 function windowsTarAvailable(): boolean {
   try {
-    execFileSync('tar', ['--version'], { stdio: 'ignore' })
+    execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['--version'], { stdio: 'ignore' })
     return true
   } catch {
     return false
@@ -936,10 +936,16 @@ export async function downloadAndReplaceStandaloneBinary(
         // single-quoted literals — the paths derive from user environment
         // variables, so a raw `'` must never reach the command text.
         const plan = windowsExtractPlan(downloadPath, extractDir, windowsTarAvailable())
-        execFileSync(plan.tool, plan.args)
+        const tool = plan.tool === 'tar'
+          ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+          : plan.tool
+        execFileSync(tool, plan.args)
       } else {
         execFileSync('unzip', ['-o', downloadPath, '-d', extractDir])
       }
+    } else if (process.platform === 'win32') {
+      // PATH `tar` may be Git's MSYS tar, which reads `C:` as a remote host.
+      execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xzf', downloadPath, '-C', extractDir])
     } else {
       execFileSync('tar', ['-xzf', downloadPath, '-C', extractDir])
     }
@@ -4844,7 +4850,8 @@ export async function restartTui(sessionId: string, options: TuiRestartOptions =
         } else if (outcome.kind === 'crashed') {
           // A signal death after the first frame skipped the replacement's
           // own exit cleanup, so the screen and input modes are still its.
-          if (handoff && signal !== null) restoreHandoffScreen()
+          // Windows reports that death as an exit code with signal null.
+          if (handoff && (signal !== null || process.platform === 'win32')) restoreHandoffScreen()
           writeHandoffNotice(
             '\n' + formatHandoffNotice('crashed', {
               name: options.backendName ?? options.backend,

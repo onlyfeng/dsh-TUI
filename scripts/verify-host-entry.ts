@@ -104,15 +104,34 @@ const binDir = (name: string): string => {
   return dir
 }
 const located = (dir: string, env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = 'linux') => findHostDsh({ PATH: dir, ...env }, platform)
+const linkDir = (target: string, path: string): void => {
+  symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir')
+}
+const linkFile = (target: string, path: string): boolean => {
+  try {
+    symlinkSync(target, path)
+    return true
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? (error as NodeJS.ErrnoException).code : undefined
+    if (code === 'EPERM' || code === 'EACCES') return false
+    throw error
+  }
+}
 // npm on Unix: a link into the package.
 const npmBin = binDir('npm-bin')
-symlinkSync(join(hostDir, 'lib', 'bin.js'), join(npmBin, 'dsh'))
-check('an npm link resolves by realpath', JSON.stringify(located(npmBin)) === JSON.stringify({ packageDir: hostDir, via: 'link' }), located(npmBin))
+if (linkFile(join(hostDir, 'lib', 'bin.js'), join(npmBin, 'dsh'))) {
+  check('an npm link resolves by realpath', JSON.stringify(located(npmBin)) === JSON.stringify({ packageDir: hostDir, via: 'link' }), located(npmBin))
+} else {
+  console.log('SKIP an npm link resolves by realpath (file symlink is not permitted)')
+}
 // pnpm's global bin: a cmd-shim sh script relative to its own directory.
+// The script is resolved with platform 'linux'. A Windows temp path does not
+// survive that resolution, so the on-disk half stays on POSIX.
+if (process.platform !== 'win32') {
 const pnpmHome = binDir('pnpm-home')
 const pnpmGlobal = join(pnpmHome, 'global', '5', 'node_modules', '@deepseek-ai')
 mkdirSync(pnpmGlobal, { recursive: true })
-symlinkSync(hostDir, join(pnpmGlobal, 'dsh'))
+linkDir(hostDir, join(pnpmGlobal, 'dsh'))
 writeFileSync(join(pnpmHome, 'dsh'), `#!/bin/sh
 basedir=$(dirname "$(echo "$0" | sed -e 's,\\\\,/,g')")
 
@@ -135,11 +154,14 @@ check('a pnpm cmd-shim script resolves through the script it starts', 'packageDi
 const wrapperBin = binDir('wrapper-bin')
 writeFileSync(join(wrapperBin, 'dsh'), `#!/bin/sh\nexec /usr/bin/node '${join(hostDir, 'lib', 'bin.js')}' "$@"\n`)
 check('a wrapper script with an absolute path resolves', (located(wrapperBin) as { via?: string }).via === 'shim', located(wrapperBin))
+} else {
+  console.log('SKIP POSIX on-disk pnpm/wrapper launcher fixtures')
+}
 // npm's Windows .cmd shim, parsed (not beside a node_modules here).
 const cmdBin = binDir('cmd-bin')
 const cmdModules = join(cmdBin, 'node_modules', '@deepseek-ai')
 mkdirSync(cmdModules, { recursive: true })
-symlinkSync(hostDir, join(cmdModules, 'dsh'))
+linkDir(hostDir, join(cmdModules, 'dsh'))
 writeFileSync(join(cmdBin, 'dsh.cmd'), '@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js" %*\r\n')
 check('script paths in an npm .cmd shim are found', launcherScriptPaths(readFileSync(join(cmdBin, 'dsh.cmd'), 'utf8')).includes('%dp0%\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js'))
 // A script that starts something else, a binary, an empty PATH: no host, and why.
@@ -154,11 +176,15 @@ check('a binary that is not volta: no host, with the reason', 'reason' in binary
 const voltaHome = join(root, 'volta')
 const voltaBin = binDir('volta/bin')
 writeFileSync(join(root, 'volta-shim'), Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0, 0]))
-symlinkSync(join(root, 'volta-shim'), join(voltaBin, 'dsh'))
+const voltaLinked = linkFile(join(root, 'volta-shim'), join(voltaBin, 'dsh'))
 const voltaImage = join(voltaHome, 'tools', 'image', 'packages', '@deepseek-ai', 'dsh', 'lib', 'node_modules', '@deepseek-ai')
 mkdirSync(voltaImage, { recursive: true })
-symlinkSync(hostDir, join(voltaImage, 'dsh'))
-check('a volta shim resolves through volta\'s package image', (located(voltaBin, { VOLTA_HOME: voltaHome }) as { via?: string }).via === 'volta', located(voltaBin, { VOLTA_HOME: voltaHome }))
+linkDir(hostDir, join(voltaImage, 'dsh'))
+if (voltaLinked) {
+  check('a volta shim resolves through volta\'s package image', (located(voltaBin, { VOLTA_HOME: voltaHome }) as { via?: string }).via === 'volta', located(voltaBin, { VOLTA_HOME: voltaHome }))
+} else {
+  console.log('SKIP a volta shim resolves through volta\'s package image (file symlink is not permitted)')
+}
 const nothing = located(binDir('empty-bin'))
 check('no dsh on PATH: no host, with the reason', 'reason' in nothing && nothing.reason === 'no dsh on PATH', nothing)
 check('the first dsh on PATH decides (a non-host first hides a host later)', 'reason' in findHostDsh({ PATH: [otherBin, npmBin].join(delimiter) }, 'linux'))
