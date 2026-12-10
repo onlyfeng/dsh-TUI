@@ -74,17 +74,21 @@ export function createSkillCatalog(
     ) {
       return inflightSnapshot.promise
     }
-    const promise = registry.snapshot(options).then(observation => {
-      if (observation.complete && !released && deps.owner.current()) {
+    let snapshot: Promise<SnapshotResult>
+    try {
+      snapshot = registry.snapshot(options)
+    } catch (error) {
+      snapshot = Promise.reject(error)
+    }
+    const promise = snapshot.then(observation => {
+      if (observation.complete && inflightSnapshot?.promise === promise && !released && deps.owner.current()) {
         lastCompleteSnapshot = { registryKey, agent: target, cwd: options.cwd, observation }
       }
       return observation
+    }).finally(() => {
+      if (inflightSnapshot?.promise === promise) inflightSnapshot = undefined
     })
-    const entry = { registryKey, agent: target, cwd: options.cwd, promise }
-    inflightSnapshot = entry
-    void promise.finally(() => {
-      if (inflightSnapshot === entry) inflightSnapshot = undefined
-    })
+    inflightSnapshot = { registryKey, agent: target, cwd: options.cwd, promise }
     return promise
   }
 

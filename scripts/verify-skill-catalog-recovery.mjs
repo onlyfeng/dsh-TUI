@@ -33,11 +33,10 @@ function fixture(t, initial = good) {
   let working = false
   const placements = []
   const disposePlan = commands.register({ name: 'plan', description: 'Host plan', handler: async () => ({ kind: 'success' }) })
+  const skills = { snapshot: options => { calls += 1; return read(options) } }
   const catalog = createSkillCatalog({
     on: (event, listener) => events.on(event, listener),
-    get: name => name === 'skills'
-      ? { snapshot: options => { calls += 1; return read(options) } }
-      : name === 'tools' ? { get: () => ({}) } : undefined,
+    get: name => name === 'skills' ? skills : name === 'tools' ? { get: () => ({}) } : undefined,
     logger: { warn() { warnings += 1 } },
   }, {
     owner, agent: () => agent, cwd: () => '/tmp', commandDescriptions: () => undefined,
@@ -165,6 +164,23 @@ await test('repeated complete reads cache all skills, independently of registere
   assertSkills(f)
 })
 
+await test('a synchronous provider failure is shared and preserves the last-good skills', async t => {
+  const f = fixture(t)
+  await f.start()
+  f.hideDescriptors()
+  const registry = f.catalog.sharedRegistryFor(f.agentA)
+  const failure = new Error('provider threw before returning a promise')
+  f.readWith(() => { throw failure })
+  const before = f.calls
+  f.catalog.refreshCommands()
+  const registration = f.catalog.refreshSkillCommands()
+  await assert.rejects(registry.snapshot(), error => error === failure)
+  await registration
+  assertSkills(f)
+  assert.deepEqual(await registry.snapshot(), good)
+  assert.equal(f.calls, before + 1, 'all three consumers share the failed read')
+})
+
 await test('incomplete observations preserve handler identities and retry only at 800/1600/3200ms', async t => {
   const f = fixture(t)
   await f.start()
@@ -261,15 +277,17 @@ await test('superseded registration reads cannot remove handlers or rearm retrie
     let reject
     f.readWith(() => new Promise((ok, fail) => { resolve = ok; reject = fail }))
     const pending = f.catalog.refreshSkillCommands()
+    const reads = f.calls
     f.observe(good)
-    await f.catalog.refreshSkillCommands()
-    const before = f.calls
+    await f.change()
+    assert.equal(f.calls, reads + 1, 'the menu and registrations share the replacement read')
     const warned = f.warnings
     if (stale instanceof Error) reject(stale)
     else resolve(stale)
     await pending
     await f.tick(60_000)
-    assert.equal(f.calls, before)
+    assert.deepEqual(await f.catalog.sharedRegistryFor(f.agentA).snapshot(), good, '/context keeps the newer snapshot')
+    assert.equal(f.calls, reads + 1, 'the cached read does not rescan or rearm retries')
     assert.equal(f.warnings, warned)
     assertSkills(f)
   }
