@@ -78,6 +78,8 @@ export function createSkillCatalog(
       inflightSnapshot.consumers.add(consumer)
       return inflightSnapshot.promise
     }
+    // snapshot() can synchronously trigger another catalog refresh.
+    const seq = ++snapshotSeq
     let snapshot: Promise<SnapshotResult>
     // A provider may throw before it returns a promise (a third-party skills
     // service can): keep that failure on the shared promise, where every
@@ -87,7 +89,6 @@ export function createSkillCatalog(
     } catch (error) {
       snapshot = Promise.reject(error)
     }
-    const seq = ++snapshotSeq
     const promise = snapshot.then(observation => {
       if (observation.complete && !released && deps.owner.current() && seq === snapshotSeq) {
         lastCompleteSnapshot = { registryKey, agent: target, cwd: options.cwd, observation }
@@ -95,7 +96,7 @@ export function createSkillCatalog(
       return observation
     })
     const entry = { registryKey, agent: target, cwd: options.cwd, consumers: new Set<SnapshotConsumer>([consumer]), promise }
-    inflightSnapshot = entry
+    if (seq === snapshotSeq) inflightSnapshot = entry
     const clearInflight = (): void => {
       if (inflightSnapshot === entry) inflightSnapshot = undefined
     }

@@ -293,6 +293,29 @@ await test('superseded registration reads cannot remove handlers or rearm retrie
   }
 })
 
+await test('a reentrant skills/change owns both the pending snapshot and the completed cache', async t => {
+  const f = fixture(t)
+  await f.start()
+  const registry = f.catalog.sharedRegistryFor(f.agentA)
+  const older = Promise.withResolvers()
+  const latest = { skills: [...good.skills].reverse(), complete: true }
+  let changed
+  f.readWith(() => {
+    f.observe(latest)
+    changed = f.change()
+    return older.promise
+  })
+  const before = f.calls
+  f.catalog.refreshCommands()
+  const duringRefresh = registry.snapshot()
+  await changed
+  const afterRefresh = registry.snapshot()
+  older.resolve({ skills: [], complete: true })
+  await drain()
+  assert.deepEqual(await Promise.all([duringRefresh, afterRefresh, registry.snapshot()]), [latest, latest, latest])
+  assert.equal(f.calls - before, 2, 'all context reads share the replacement read or its cache')
+})
+
 await test('agent switches cancel the old ladder and fence A -> B -> A pending reads', async t => {
   const f = fixture(t)
   await f.start()
