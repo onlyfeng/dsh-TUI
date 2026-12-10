@@ -155,6 +155,7 @@ function copyUpdateModule(dstDir) {
   mkdirSync(join(dstDir, 'backends', 'shared'), { recursive: true })
   mkdirSync(join(dstDir, 'dsh-adapter'), { recursive: true })
   cpSync(compiledModulePath, join(dstDir, 'update.js'))
+  cpSync(new URL('../lib/types/updateMeta.js', import.meta.url), join(dstDir, 'updateMeta.js'))
   cpSync(new URL('../lib/types/updateManagement.js', import.meta.url), join(dstDir, 'updateManagement.js'))
   cpSync(new URL('../lib/types/updateProcess.js', import.meta.url), join(dstDir, 'updateProcess.js'))
   cpSync(new URL('../lib/types/windowsInstaller.js', import.meta.url), join(dstDir, 'windowsInstaller.js'))
@@ -170,6 +171,7 @@ function copyUpdateModule(dstDir) {
     cpSync(new URL('../assets/' + name, import.meta.url), join(packageRoot, 'assets', name))
   }
   cpSync(compiledShellQuotePath, join(dstDir, 'utils', 'shellQuote.js'))
+  cpSync(new URL('../lib/types/utils/packageRoot.js', import.meta.url), join(dstDir, 'utils', 'packageRoot.js'))
   cpSync(compiledPathsPath, join(dstDir, 'utils', 'paths.js'))
   cpSync(compiledSessionHistoryPath, join(dstDir, 'sessionHistory.js'))
   // /restart flushes the usage ledger before execve; the mirror must carry it.
@@ -1856,8 +1858,11 @@ check(
         (await cliMod.checkForTuiUpdate())?.latest === '3.0.0' && requests > 0)
       requests = 0
       process.env.DSH_TUI_UPDATE_MANAGED_BY = '  '
+      // A second module copy: checkForTuiUpdate coalesces back-to-back probes
+      // (30 s), so the probe above would answer this one without a request.
+      const cliModBlank = await import(`${pathToFileURL(join(pkgRoot, 'lib', 'types', 'update.js'))}?probe=cli-blank`)
       check('unmanaged: a blank deployment hint permits registry checks',
-        (await cliMod.checkForTuiUpdate())?.latest === '3.0.0' && requests > 0)
+        (await cliModBlank.checkForTuiUpdate())?.latest === '3.0.0' && requests > 0)
       requests = 0
       process.env.DSH_TUI_UPDATE_MANAGED_BY = '  update via deployment  '
       check('managed: background update check is silent and skips the registry',
