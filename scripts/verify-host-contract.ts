@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, relative, resolve } from 'node:path'
 import { ADAPTER_TYPE_PACKAGES, HOST_MODULES, HOST_PACKAGE, HOST_REPLICA_VERSION, HOST_REPLICAS, HOST_TYPE_PACKAGES } from '../src/dsh-adapter/host-contract.js'
 import { UPSTREAM_BLESSED_PACKAGES, UPSTREAM_VALIDATED_VERSION, upstreamDriftSummary } from '../src/dsh-adapter/contract.js'
 import { findHostDsh, loadHostDsh } from '../src/dsh-adapter/host-dsh.js'
@@ -65,8 +65,9 @@ const fakeRoot = mkdtempSync(join(tmpdir(), 'verify-host-contract-'))
 interface FakeOptions { readonly dropExport?: { readonly key: string; readonly name: string }; readonly dropModule?: string }
 let fakeCount = 0
 /** A host package laid out as npm installs it: nested node_modules, a bin. */
-function fakeHost(options: FakeOptions = {}): string {
-  const dir = join(fakeRoot, `host-${fakeCount++}`, 'lib', 'node_modules', '@deepseek-ai', 'dsh')
+function fakeHost(options: FakeOptions = {}) {
+  const prefix = join(fakeRoot, `host-${fakeCount++}`, 'lib')
+  const dir = join(prefix, 'node_modules', HOST_PACKAGE)
   mkdirSync(join(dir, 'lib'), { recursive: true })
   writeFileSync(join(dir, 'package.json'), JSON.stringify({
     name: HOST_PACKAGE, version: '0.0.0-fake.0', type: 'module', bin: { dsh: 'lib/bin.js' },
@@ -96,9 +97,9 @@ function fakeHost(options: FakeOptions = {}): string {
     writeFileSync(join(moduleDir, 'package.json'), JSON.stringify({ name: spec.specifier, version: '0.0.0-fake.0', type: 'module', main: 'index.js' }))
     writeFileSync(join(moduleDir, 'index.js'), body)
   }
-  return dir
+  return { prefix, dir }
 }
-const rejection = async (dir: string): Promise<string | undefined> => {
+const rejection = async ({ dir }: ReturnType<typeof fakeHost>): Promise<string | undefined> => {
   try {
     await loadHostDsh(dir)
     return undefined
@@ -122,21 +123,22 @@ for (const spec of HOST_MODULES) {
 // A fake host lacking one export, its bin on PATH as npm links it. The bin
 // records what the delegated `dsh --profile` received and exits 7.
 const brokenHost = fakeHost({ dropExport: { key: 'cmdline', name: 'provideCmdline' } })
+const hostBin = join(brokenHost.dir, 'lib', 'bin.js')
 const record = join(fakeRoot, 'delegated.json')
-writeFileSync(join(brokenHost, 'lib', 'bin.js'), `#!/usr/bin/env node
+writeFileSync(hostBin, `#!/usr/bin/env node
 import { writeFileSync } from 'node:fs'
 writeFileSync(${JSON.stringify(record)}, JSON.stringify({ args: process.argv.slice(2), notice: process.env.DSH_TUI_HOST_NOTICE, delegated: process.env.DSH_TUI_HOST_DELEGATED }))
 process.exit(7)
 `)
-chmodSync(join(brokenHost, 'lib', 'bin.js'), 0o755)
+chmodSync(hostBin, 0o755)
 // npm puts the Windows command shim next to node_modules. Follow the same
 // discovery and delegation path as a real install, without file symlink privileges.
-const binDir = process.platform === 'win32' ? resolve(brokenHost, '../../..') : join(fakeRoot, 'bin')
+const binDir = process.platform === 'win32' ? brokenHost.prefix : join(fakeRoot, 'bin')
 if (process.platform === 'win32') {
-  writeFileSync(join(binDir, 'dsh.cmd'), '@node "%~dp0node_modules\\@deepseek-ai\\dsh\\lib\\bin.js" %*\r\n')
+  writeFileSync(join(binDir, 'dsh.cmd'), `@node "%~dp0${relative(binDir, hostBin)}" %*\r\n`)
 } else {
   mkdirSync(binDir)
-  symlinkSync(join(brokenHost, 'lib', 'bin.js'), join(binDir, 'dsh'))
+  symlinkSync(hostBin, join(binDir, 'dsh'))
 }
 const entryHome = mkdtempSync(join(tmpdir(), 'verify-host-contract-home-'))
 const env: NodeJS.ProcessEnv = {
