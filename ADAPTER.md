@@ -344,8 +344,8 @@ loader/include/group `1.2.0-alpha.4`。
   `engines.node` 的版本中选引擎目标，Node 24.22.3 以下的用户停在 0.2.2-rc.5。exec-host 改名、
   会话面板 activities、Office→Document 改名、`working-directory-context` 拆分与
   `apply_patch` 默认开启都不涉及 TUI 代码。
-- **Windows 上的宿主契约**：`verify-host-contract.ts` 第 4 节依赖 POSIX 的 `dsh` 链接，Windows
-  上只能跳过该节运行；完整检查在 Linux CI 上跑。
+- **宿主回退验证**：`verify-host-contract.ts` 第 4 节在 Windows 上按 npm 的安装布局创建
+  `dsh.cmd`，在 POSIX 上创建 `dsh` 符号链接。两端都检查委托参数、退出码和回退提示。
 
 ## 0.2.2-rc.5 适配接缝
 

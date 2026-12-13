@@ -129,9 +129,15 @@ writeFileSync(${JSON.stringify(record)}, JSON.stringify({ args: process.argv.sli
 process.exit(7)
 `)
 chmodSync(join(brokenHost, 'lib', 'bin.js'), 0o755)
-const binDir = join(fakeRoot, 'bin')
-mkdirSync(binDir)
-symlinkSync(join(brokenHost, 'lib', 'bin.js'), join(binDir, 'dsh'))
+// npm puts the Windows command shim next to node_modules. Follow the same
+// discovery and delegation path as a real install, without file symlink privileges.
+const binDir = process.platform === 'win32' ? resolve(brokenHost, '../../..') : join(fakeRoot, 'bin')
+if (process.platform === 'win32') {
+  writeFileSync(join(binDir, 'dsh.cmd'), '@node "%~dp0node_modules\\@deepseek-ai\\dsh\\lib\\bin.js" %*\r\n')
+} else {
+  mkdirSync(binDir)
+  symlinkSync(join(brokenHost, 'lib', 'bin.js'), join(binDir, 'dsh'))
+}
 const entryHome = mkdtempSync(join(tmpdir(), 'verify-host-contract-home-'))
 const env: NodeJS.ProcessEnv = {
   ...process.env,
