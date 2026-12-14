@@ -304,7 +304,7 @@ export function SessionSupervisor({
         setRename(undefined)
         return
       }
-      if (isPlainReturn(key)) {
+      if (isPlainReturnInput(input, key)) {
         const current = rename
         setRename(undefined)
         renameEntry(current.path, current.draft)
@@ -321,7 +321,7 @@ export function SessionSupervisor({
       return
     }
     if (confirmRemove !== undefined) {
-      if (isPlainReturn(key)) {
+      if (isPlainReturnInput(input, key)) {
         const path = confirmRemove
         setConfirmRemove(undefined)
         removeEntry(path)
@@ -640,7 +640,7 @@ export function SessionSupervisor({
       flexDirection="column"
       width={columns}
       height={rows}
-      onClick={menu !== undefined ? closeMenu : tabMenu !== undefined ? closeTabMenu : undefined}
+      onClick={approval !== null ? undefined : menu !== undefined ? closeMenu : tabMenu !== undefined ? closeTabMenu : undefined}
     >
       <Box height={1} flexShrink={0} overflow="hidden">
         <Box flexGrow={1} flexShrink={1} overflow="hidden">
@@ -1015,14 +1015,21 @@ export function SessionSupervisor({
         and the user is looking at the list of sessions precisely when they
         want to know which one that is. It renders below the panes rather than
         over them so the row it belongs to stays visible while answering.
+        Its transparent container covers the panes so mouse events cannot
+        reach the list behind the prompt.
       */}
       {approval !== null && (
-        <Box flexShrink={0} flexDirection="column" position="absolute" bottom={1} left={0} width={columns}>
-          <ApprovalPanel
-            approval={approval}
-            background={approval.agentId !== channel.agentId}
-            onDecide={onApprove}
-          />
+        <Box
+          position="absolute" top={0} left={0} width={columns} height={rows}
+          flexDirection="column" justifyContent="flex-end"
+        >
+          <Box flexDirection="column" flexShrink={0} paddingBottom={1} opaque>
+            <ApprovalPanel
+              approval={approval}
+              background={approval.agentId !== channel.agentId}
+              onDecide={onApprove}
+            />
+          </Box>
         </Box>
       )}
 

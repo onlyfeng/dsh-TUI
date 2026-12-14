@@ -317,6 +317,7 @@ function diskCacheCell(read: () => readonly unknown[] | undefined): CacheCell {
 
 /** What one stub channel answers with, and how its reads fail. */
 interface StubChannelConfig {
+  readonly pendingApproval?: boolean
   readonly registry: readonly unknown[]
   readonly cwd: string
   /** Simulate a successful host registry removal without touching user data. */
@@ -459,6 +460,10 @@ function makeChannel(config: StubChannelConfig): StubChannel {
       return { cwd: reference, uri: reference, label: reference, kind: 'local', badge: 'LOCAL' }
     },
     stopBackgroundAgent: async () => true,
+    renameWorkspaceAt: async (path: string, title: string) => {
+      calls.push('renameWorkspace:' + path + ':' + title)
+      return true
+    },
     removeWorkspace: async (path: string) => {
       calls.push(`removeWorkspace:${path}`)
       return config.removeWorkspace?.(path) ?? false
@@ -563,8 +568,11 @@ async function mountSupervisor(target: StubChannel): Promise<SupervisorScreen> {
           }}
           onNewSession={async () => true}
           onStopSession={async id => { target.calls.push('stop:' + id); return true }}
-          approval={null}
-          onApprove={() => {}}
+          approval={target.config.pendingApproval ? {
+            key: 'test', toolName: 'Write', agentId: 'live-one', command: 'notes.txt',
+            options: [{ id: 'allow-once', kind: 'allow-once', label: 'Allow once' }, { id: 'reject', kind: 'reject' }],
+          } : null}
+          onApprove={() => { target.calls.push('decide') }}
           liveStateOf={(id) => liveState[id as keyof typeof liveState]}
         />
       </ScreenMode>
@@ -1970,6 +1978,47 @@ console.log('removing a registration keeps its history visibly distinct (#1040)'
   check('past sessions stay reachable after registration removal', shown().includes('free session'), shown())
   check('the host removal action ran once', app.calls.filter(call => call === `removeWorkspace:${alphaDir}`).length === 1)
   app.close()
+}
+
+{
+  const registry = [{ id: 'w-alpha', path: alphaDir, title: 'Alpha', present: true, sessionCount: 0 }]
+  const app = await openSupervisor({ registry, cwd: alphaDir, cols: 48, pendingApproval: true })
+  const shown = () => app.lines().join('\n')
+  try {
+    check('an approval keeps the session list visible',
+      await settled(() => shown().includes('← Workspaces (1)') && shown().includes('Allow once')), shown())
+    check('the approval covers the old list shortcuts', !shown().includes('Ctrl+X stop'), shown())
+    await app.click('New session')
+    await app.click('Workspaces (1)')
+    await app.click('Allow once')
+    check('only the approval responds to clicks while a decision is pending',
+      await settled(() => app.calls.includes('decide')) && !app.calls.some(call => /^(?:new|resolveWorkspace):/u.test(call))
+        && shown().includes('← Workspaces (1)'), app.calls.join(' ') + shown())
+  } finally { app.close() }
+}
+
+for (const action of ['rename', 'remove']) {
+  const registry = [{ id: 'w-alpha', path: alphaDir, title: 'Alpha', present: true, sessionCount: 0 }]
+  const app = await openSupervisor({ registry, cwd: alphaDir, cols: 48 })
+  const shown = () => app.lines().join('\n')
+  try {
+    await settled(() => shown().includes('← Workspaces (1)'))
+    app.write('\x1b[Dm')
+    check('workspace actions available in the compact picker', await settled(() => shown().includes('Remove from list')), shown())
+    app.write(action === 'rename' ? '\x1b[B\x1b[B' : '\x1b[A')
+    await settled(() => app.lines().some(line => line.includes('❯') && line.includes(action === 'rename' ? 'Rename' : 'Remove')))
+    app.write('\n')
+    check('LF opens the ' + action + ' prompt', await settled(() => shown().includes(action === 'rename' ? '✎' : 'Remove workspace')), shown())
+    if (action === 'rename') {
+      app.write('\x1b[200~\n\x1b[201~')
+      app.write('Z')
+      check('a pasted LF leaves the rename prompt editable',
+        await settled(() => shown().includes('AlphaZ')) && !app.calls.some(call => call.startsWith('renameWorkspace:')), shown())
+    }
+    app.write('\n')
+    const expected = action === 'rename' ? 'renameWorkspace:' + alphaDir + ':AlphaZ' : 'removeWorkspace:' + alphaDir
+    check('LF confirms ' + action + ' on the selected workspace', await settled(() => app.calls.includes(expected)), app.calls.join(' ') + shown())
+  } finally { app.close() }
 }
 
 console.log('history-only rows offer no registration-only actions (#1041)')
