@@ -128,6 +128,7 @@ export function SessionSupervisor({
     setFocusSessionId,
     activePane,
     paneRef,
+    listPending,
     pins,
     menu,
     setMenu,
@@ -476,7 +477,7 @@ export function SessionSupervisor({
       // Row 0 of the list is the new-session card, so it starts a session
       // instead of opening one.
       if (!inRail) {
-        if (activePane === 'rail') return // Wait for the chosen list to paint.
+        if (activePane === 'rail' || listPending.current) return // Wait for the chosen list to paint.
         if (sessionIndex === 0) {
           if (selected !== undefined) newSessionIn(selected)
           return
