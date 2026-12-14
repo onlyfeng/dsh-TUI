@@ -12,6 +12,7 @@
     {
       "id": 0,
       "kind": "user",
+      "turn": 1,
       "text": "Run the fixture tool tour.",
       "seq": 2
     },
@@ -22,6 +23,7 @@
       "streaming": false,
       "fresh": false,
       "seq": 5,
+      "turn": 1,
       "time": 1767618000100
     },
     {
@@ -249,6 +251,7 @@
     {
       "id": 16,
       "kind": "user",
+      "turn": 2,
       "text": "Continue after reconnect.",
       "seq": 38
     }
@@ -346,6 +349,7 @@
     {
       "id": 0,
       "kind": "user",
+      "turn": 1,
       "text": "Run the fixture tool tour.",
       "seq": 2
     },
@@ -356,6 +360,7 @@
       "streaming": false,
       "fresh": true,
       "seq": 5,
+      "turn": 1,
       "time": 1767618000100
     },
     {
@@ -583,6 +588,7 @@
     {
       "id": 16,
       "kind": "user",
+      "turn": 2,
       "text": "Continue after reconnect.",
       "seq": 38
     }

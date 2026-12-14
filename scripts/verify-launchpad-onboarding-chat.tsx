@@ -1936,6 +1936,8 @@ const AC4_CUT_PRESET = 'Standard (Git Bash'
         check('S5 聊天页 /jobs 恢复侧栏路由',
           await settled(() => (findCell(chat.term, job.label)?.col ?? 0) > 64), chat.screen())
         await chat.send('\x1b')
+        check('S5b Esc 将焦点交还输入框后再输入',
+          await settled(() => chat.screen().includes('Ctrl+B 聚焦侧栏')), chat.screen())
         await chat.type('after-resume')
         await chat.send('\r')
         check('S6 侧栏 Esc 交还输入焦点，恢复后的会话可以继续发送',

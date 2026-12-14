@@ -22,6 +22,7 @@
     {
       "id": 2,
       "kind": "user",
+      "turn": 1,
       "text": "Start with the outline.",
       "seq": 6
     },
@@ -32,6 +33,7 @@
       "streaming": false,
       "fresh": false,
       "seq": 9,
+      "turn": 1,
       "time": 1767580200180
     },
     {
@@ -57,6 +59,7 @@
       "streaming": false,
       "fresh": false,
       "seq": 16,
+      "turn": 2,
       "time": 1767580200320
     },
     {
@@ -188,6 +191,7 @@
     {
       "id": 2,
       "kind": "user",
+      "turn": 1,
       "text": "Start with the outline.",
       "seq": 6
     },
@@ -198,6 +202,7 @@
       "streaming": false,
       "fresh": true,
       "seq": 9,
+      "turn": 1,
       "time": 1767580200180
     },
     {
@@ -223,6 +228,7 @@
       "streaming": false,
       "fresh": true,
       "seq": 16,
+      "turn": 2,
       "time": 1767580200320
     },
     {

@@ -28,6 +28,7 @@
  * Run: node --import tsx/esm scripts/verify-backend-channel.ts
  */
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -773,6 +774,43 @@ try {
     check('a later `/new` does not reopen the window', await coreState.newSession() === true && hooked.length === 1)
   } finally {
     coreState.releaseContributions()
+  }
+}
+
+// A timeline edit started on A can complete after a round trip to B.
+{
+  const a = fakeSession(randomUUID())
+  const b = fakeSession(randomUUID())
+  const pending = Promise.withResolvers<void>()
+  const timelineChannel = createChannel(ctx, a, {
+    model: 'm', provider: '', cwd: workdir, activity: false,
+    sessionCatalog: { list: async () => [] },
+    openSession: target => Promise.resolve(target.kind === 'resume' ? a : b),
+    timeline: {
+      timelineOf: () => undefined,
+      subscribe: () => () => undefined,
+      seed() {},
+      async edit(_id, _request, host) {
+        await pending.promise
+        return { ok: true, posted: await host.post('delayed note') }
+      },
+    },
+  })
+  try {
+    const request = { kind: 'control', action: 'pause', tree: 'tree' } as const
+    const delayed = timelineChannel.editTimeline(request)
+    assert.equal(await timelineChannel.newSession(), true)
+    assert.equal(timelineChannel.sessionId, b.ref.sessionId)
+    assert.equal((await timelineChannel.resumeTo(a.ref.sessionId)).ok, true)
+    assert.equal(timelineChannel.sessionId, a.ref.sessionId)
+    pending.resolve()
+    assert.deepEqual(await delayed, { ok: true, posted: false })
+    assert.equal(a.submits.length + b.submits.length, 0)
+    assert.deepEqual(await timelineChannel.editTimeline(request), { ok: true, posted: true })
+    check('timeline: only the new binding posts after A → B → A', a.submits.length === 1 && b.submits.length === 0)
+  } finally {
+    pending.resolve()
+    timelineChannel.releaseContributions()
   }
 }
 

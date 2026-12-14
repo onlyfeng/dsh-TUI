@@ -30,7 +30,7 @@ dsh-tui   # 或短别名 dst
 
 启动后通过 `/auth`、`/provider` 登录账号（或配置 `DEEPSEEK_API_KEY`），有更新时输入 `/update` 一键对齐整套版本。详见 [安装与快速开始](docs/getting-started.md)。
 
-如果安装由外部工具维护，可将 `DSH_TUI_UPDATE_MANAGED_BY` 设为更新说明。`/update` 和 `dsh-tui update` 会显示这段说明，同时停用后台更新检查。
+如果安装由外部工具维护，可将 `DSH_TUI_UPDATE_MANAGED_BY` 设为更新说明。`/update` 和 `dsh-tui update` 会显示这段说明，同时停用后台更新检查。启动器与配置目录中的同版本补丁不一致时，启动也会显示这段说明，两份文件保持原样。
 
 > **Windows 安全提示**：Windows 默认 profile 策略为 `danger-full-access` 且免审批，操作敏感凭证或不可信仓库前请先收紧权限。详见 [权限与安全边界](docs/architecture.md#权限与安全边界)。
 
@@ -38,7 +38,7 @@ dsh-tui   # 或短别名 dst
 
 <h3 align="center">分屏工作台、分栏 Diff 与 Agent Teams</h3>
 
-<p align="center">流式思考、双栏代码对比、<code>Ctrl+B</code> 可调宽侧栏（9 个内置面板）、时间轴跳转、分段上下文条与实时 TPS 仪表，全部原生渲染在终端里。</p>
+<p align="center">流式思考、双栏代码对比、<code>Ctrl+B</code> 可调宽侧栏（9 个内置面板，开启 DSH timeline 插件后另有任务时间线）、时间轴跳转、分段上下文条与实时 TPS 仪表，全部原生渲染在终端里。</p>
 
 <p align="center">
   <picture>
@@ -89,7 +89,7 @@ dsh-tui   # 或短别名 dst
 | `/model` `/kernel` `/resume` `/team` `/settings` | 模型与推理强度 · 切内核 · 统一会话管理 · Agent Teams · 设置 |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | 侧栏面板 · 展开详情 · 项目历史搜索 · 时间回溯 · 全部快捷键 |
 
-完整命令、Mermaid / LaTeX / Kitty 图像渲染、通知与鼠标交互见 [交互与命令](docs/interaction.md) · [使用说明](docs/user-guide.md)。
+完整命令、Mermaid / LaTeX / Kitty 与 Sixel 图像渲染（无图形协议时对话缩略图自动回退为彩色半块字符）、通知与鼠标交互见 [交互与命令](docs/interaction.md) · [使用说明](docs/user-guide.md)。
 
 在 `/resume` 会话管理页的当前后端标签中，如果终端太窄，无法显示工作区侧栏，按 **←** 或点击 **工作区** 展开列表。用 **↑↓** 移动，按 **Enter** 或 **→** 查看所选工作区的会话。按 **m** 打开可用的工作区操作菜单，按 **Esc** 返回原列表并保留搜索内容。Windows 上的 Orca 使用 VT 输入，避免把方向键拆成多个按键。
 
