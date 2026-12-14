@@ -90,6 +90,8 @@ For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the upd
 
 Full commands, Mermaid / LaTeX / Kitty images, notifications, and mouse controls: [Interaction and commands](docs/interaction.en.md) · [User guide](docs/user-guide.en.md).
 
+In `/resume`, if the workspace sidebar does not fit, press **←** or click **Workspaces** to open the picker. Move with **↑↓** and press **Enter** or **→** to see the workspace's conversations. **Esc** returns to the previous list and keeps the search.
+
 ## Plugin Ecosystem
 
 Install and manage extensions directly inside the TUI (community directory at [dsh-tui-ecosystem](https://github.com/dsh-tui-ecosystem); guides at [Plugin overview](docs/plugins.en.md) and [Admission & development](tui-profile/docs/plugin-admission-and-development.md)):

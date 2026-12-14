@@ -225,9 +225,11 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
 
   const groupedEntries = useMemo(() => {
     const groups = new Map<string, SessionSummary[]>()
+    // The rail combines separator, trailing slash and platform case aliases.
+    // Use its representative path for every row, including history-only rows.
+    const paths = new Map(railEntries.map(entry => [normalizeWorkspaceCwd(entry.path), entry.path]))
     for (const session of listedSessions) {
-      const path = railEntries.find(entry =>
-        entry.from === 'registry' && samePath(entry.path, session.cwd))?.path
+      const path = paths.get(normalizeWorkspaceCwd(session.cwd))
         ?? (session.cwd === '' ? UNREGISTERED_RAIL_ID : session.cwd)
       const bucket = groups.get(path)
       if (bucket === undefined) groups.set(path, [session])
@@ -764,9 +766,12 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     const next = (railRef.current + by + total) % total
     railRef.current = next
     setRailFocus(next)
+    // Only the wide rail has a visible session preview. The narrow picker
+    // commits on Enter or click so Esc can restore the list and its filter.
+    if (!railVisible) return
     const entry = railEntries[next]
     if (entry !== undefined) selectEntry(entry)
-  }, [railEntries, selectEntry])
+  }, [railVisible, railEntries, selectEntry])
 
   const moveSession = useCallback((by: 1 | -1): void => {
     // +1: the cursor space includes the new-session card as row 0, and with an

@@ -685,7 +685,7 @@ for (const inline of [false, true]) {
         await settled(() => app.lines().some(line => line.includes('live session')))
       } else {
         app.write('\u001b[D')
-        check(`${label}: a hidden rail falls back to the visible filter caret`, await settled(() => searchAt('', 0)))
+        check(`${label}: the picker parks the caret on the current workspace`, await settled(() => markerAt('Alpha')))
       }
       app.write('\u001b[C')
       await settled(() => markerAt('free session'))
@@ -1423,12 +1423,24 @@ for (const backendId of [undefined, 'claude', 'codex'] as const) {
       app.write('\u001b[D')
       await settled(() => app.lines().some(line => line.includes('❯') && line.includes(backendId === undefined ? 'Alpha' : 'alpha')))
       app.write(backendId === undefined ? '\u001b[A' : '\u001b[B')
+      if (inline) {
+        await settled(() => focused(backendId === undefined ? 'Beta' : 'beta'))
+        app.write('\r')
+      }
       check(`${label}: another workspace keeps its cached rows during cwd refresh`, await settled(() => app.lines().join('\n').includes('cached foreign')), app.lines().join('\n'))
       if (!inline) check(`${label}: the path follows project selection`, app.lines()[2]?.trim() === betaDir, app.lines().join('\n'))
       check(`${label}: progress has not resolved the full listing`, target.landed === 0)
       gate.resolve()
       await settled(() => target.landed === 1)
+      if (inline) {
+        app.write('\u001b[D')
+        await settled(() => focused(backendId === undefined ? 'Beta' : 'beta'))
+      }
       app.write(backendId === undefined ? '\u001b[B' : '\u001b[A')
+      if (inline) {
+        await settled(() => focused(backendId === undefined ? 'Alpha' : 'alpha'))
+        app.write('\r')
+      }
       check(`${label}: completion removes stale cached rows`, await settled(() => app.lines().join('\n').includes('native later') && !app.lines().join('\n').includes('cached older')))
     } finally { gate.resolve(); app.close() }
   }
@@ -2613,6 +2625,48 @@ console.log('backend browser:')
   app.write('\r')
   check('the session this terminal is in is never deleted', await settled(() => text().includes('cannot be deleted')) && !calls.includes('delete:claude-current'), text())
   app.close()
+}
+
+console.log('compact workspace picker: preview, cancel, commit and resume')
+for (const inline of [false, true]) {
+  const app = await openSupervisor({
+    registry: [], cwd: alphaDir, backendId: 'claude', cols: 45, inline,
+    sessions: [
+      session({ id: 'compact-a', cwd: alphaDir, title: { text: 'first topic', source: 'prompt' } }),
+      session({ id: 'compact-b', cwd: betaDir, title: { text: 'other topic', source: 'prompt' } }),
+      session({ id: 'compact-c', cwd: `${betaDir}/`, title: { text: 'same folder', source: 'prompt' } }),
+    ],
+  })
+  const shown = () => app.lines().join('\n')
+  try {
+    check('the workspace control is visible without a side pane', await settled(() => shown().includes('← Workspaces (2)')), shown())
+    app.write('first')
+    await settled(() => shown().includes('/ first'))
+    app.write('\x1b[D')
+    check('the picker covers the list and combines equivalent paths', await settled(() =>
+      !shown().includes('first topic') && app.lines().some(line => /beta\s+2/u.test(line))), shown())
+    app.write('\x1b[B')
+    check('down previews the second workspace', await settled(() => app.lines().some(line => line.includes('❯') && line.includes('beta'))), shown())
+    app.write('\x1b')
+    check('Esc preserves the previous list and search', await settled(() => shown().includes('/ first') && shown().includes('first topic')), shown())
+    if (inline) {
+      app.write('\x1b[D')
+      await settled(() => app.lines().some(line => line.includes('❯') && line.includes('alpha')))
+      app.write('\x1b[B')
+      await settled(() => app.lines().some(line => line.includes('❯') && line.includes('beta')))
+      app.write('\r')
+    } else {
+      await app.click('Workspaces (2)')
+      await app.click('beta')
+    }
+    check('confirming the workspace exposes both conversations without opening either',
+      await settled(() => shown().includes('other topic') && shown().includes('same folder') && !shown().includes('/ first')
+        && !app.calls.some(call => call.startsWith('resumeTo:'))), shown())
+    app.write('same folder')
+    await settled(() => !shown().includes('other topic'))
+    app.write('\r')
+    check('Enter resumes the selected conversation', await settled(() => app.calls.includes('resumeTo:compact-c')), app.calls.join(' '))
+  } finally { app.close() }
 }
 
 console.log('backend browser: a SECOND cwd is selectable on the rail')
