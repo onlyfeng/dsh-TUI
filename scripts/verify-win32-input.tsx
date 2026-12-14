@@ -97,11 +97,17 @@ const CSI = '\x1b['
 
 // --- 0. host capability gate ------------------------------------------------
 
-checkBoolean(
-  'native Windows terminals enable win32-input-mode',
-  supportsWin32InputMode('win32', 'Windows_Terminal', undefined, {}),
-  true,
-)
+const inheritedProgram = process.env.TERM_PROGRAM
+try {
+  delete process.env.TERM_PROGRAM
+  checkBoolean(
+    'native Windows terminals without TERM_PROGRAM enable win32-input-mode',
+    supportsWin32InputMode('win32', undefined, undefined, {}),
+    true,
+  )
+} finally {
+  if (inheritedProgram !== undefined) process.env.TERM_PROGRAM = inheritedProgram
+}
 checkBoolean(
   'Orca on Windows keeps VT arrows intact instead of decoding a standalone Escape',
   supportsWin32InputMode('win32', 'Orca', '1.0.0', {}),
