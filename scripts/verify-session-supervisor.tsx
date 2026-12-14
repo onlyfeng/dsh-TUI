@@ -275,6 +275,7 @@ const channel = {
 } as never
 
 const liveState = {
+  'batch-active': { status: 'working' as const, live: true, current: false, summary: '' },
   'live-one': { status: 'working' as const, live: true, current: true, summary: 'doing work' },
   'claude-current': { status: 'idle' as const, live: true, current: true, summary: '' },
 }
@@ -561,7 +562,7 @@ async function mountSupervisor(target: StubChannel): Promise<SupervisorScreen> {
             return target.config.openResult ?? { ok: true }
           }}
           onNewSession={async () => true}
-          onStopSession={async () => true}
+          onStopSession={async id => { target.calls.push('stop:' + id); return true }}
           approval={null}
           onApprove={() => {}}
           liveStateOf={(id) => liveState[id as keyof typeof liveState]}
@@ -2628,6 +2629,40 @@ console.log('backend browser:')
 }
 
 console.log('compact workspace picker: preview, cancel, commit and resume')
+
+for (const inline of [false, true]) {
+  const app = await openSupervisor({
+    registry: [], cwd: alphaDir, backendId: 'claude', cols: 45, inline,
+    sessions: [
+      session({ id: 'batch-active', cwd: alphaDir, title: { text: 'active thread', source: 'prompt' } }),
+      session({ id: 'batch-first', cwd: betaDir, updatedAt: now, title: { text: 'first topic', source: 'prompt' } }),
+      session({ id: 'batch-other', cwd: betaDir, updatedAt: now - 1000, title: { text: 'other topic', source: 'prompt' } }),
+    ],
+  })
+  const shown = () => app.lines().join('\n')
+  const selectedRow = (text: string) => app.lines().some(line => line.includes('❯') && line.includes(text))
+  try {
+    check('the source row is visible before switching', await settled(() => selectedRow('active thread')), shown())
+    app.write('\x1b[D\x1b[B\x1b[13u\x18\x1b[A')
+    check('switching a workspace blocks stop and movement against stale rows',
+      await settled(() => selectedRow('first topic')) && !app.calls.includes('stop:batch-active'), shown())
+    app.write('\x1b[B\x1b[13u')
+    check('movement and Enter in one frame cannot open the previously focused row',
+      await settled(() => selectedRow('other topic')) && !app.calls.some(c => c.startsWith('resumeTo:')), shown())
+    app.write('first\x1b[13u')
+    check('filtering and Enter in one frame cannot open the hidden row',
+      await settled(() => selectedRow('first topic') && !shown().includes('other topic')) &&
+      !app.calls.some(c => c.startsWith('resumeTo:')), shown())
+    app.write('\r')
+    check('a fresh Enter resumes exactly the filtered row',
+      await settled(() => app.calls.includes('resumeTo:batch-first')), app.calls.join(' '))
+    app.write('\x1b[D')
+    check('the picker is open before LF', await settled(() => shown().includes('Enter view')) && !shown().includes('first topic'), shown())
+    app.write('\n')
+    check('a plain LF confirms the open picker', await settled(() => shown().includes('first topic')), shown())
+  } finally { app.close() }
+}
+
 for (const inline of [false, true]) {
   const app = await openSupervisor({
     registry: [], cwd: alphaDir, backendId: 'claude', cols: 45, inline,
@@ -2691,16 +2726,15 @@ for (const inline of [false, true]) {
     app.write('\x1b[D\x1b[B')
     check('one input batch previews the second same-named folder by path',
       await settled(() => shown().includes('/second/demo') && shown().includes('Enter view')), shown())
-    target.plan = { defer: gate.promise, sessions: [b, a] }
+    target.plan = { defer: gate.promise, sessions: [b, a, { ...a, id: 'new-after-refresh' }] }
     const previous = target.landed
     const previousProgress = target.onPartial
     app.write('\u000c')
     check('the refreshed listing waits while the preview is open',
       await settled(() => target.onPartial !== previousProgress && target.landed === previous))
     gate.resolve()
-    await settled(() => target.landed > previous)
     check('the preview follows its workspace across a delayed listing',
-      await settled(() => target.landed > previous && shown().includes('/second/demo')), shown())
+      await settled(() => target.landed > previous && app.lines().some(line => /demo\s+2/u.test(line)) && shown().includes('/second/demo')), shown())
     app.write('m')
     check('the compact workspace menu has a keyboard route', await settled(() => shown().includes('Edit')), shown())
     app.write('\x1b')
