@@ -257,6 +257,8 @@ export function SessionSupervisor({
   }, [tabs, tab, switchTab])
 
   useInput((input, key) => {
+    // The approval panel owns the entire input, including raw CR/LF.
+    if (approval !== null) return
     const inRail = paneRef.current === 'rail'
     const inPicker = compact && inRail
     // Modal layers own the keyboard, in the same order they render.
@@ -341,7 +343,7 @@ export function SessionSupervisor({
         const next = { ...current, item: (current.item + 1) % actionCount }
         menuRef.current = next
         setMenu(next)
-      } else if (isPlainReturn(key)) {
+      } else if (isPlainReturnInput(input, key)) {
         activateMenu(entry, current.item)
       } else {
         closeMenu()
@@ -432,7 +434,7 @@ export function SessionSupervisor({
     // to an invisible session or edit a hidden query.
     if (inPicker) {
       const entry = railEntries[railRef.current]
-      if (entry !== undefined && input === 'm' && !isMod(key) && !key.meta && !key.super) {
+      if (entry !== undefined && input === 'm' && !key.isPasted && !isMod(key) && !key.meta && !key.super) {
         const next = { path: entry.path, ...keyboardMenuAnchor, item: 0 }
         menuRef.current = next
         setMenu(next)
@@ -455,7 +457,7 @@ export function SessionSupervisor({
     }
     // A compact selection can close the picker between two bytes in one
     // input frame. Stop, rename and delete must wait for the same row as Enter.
-    if (isMod(key) && (input === 'x' || input === 'r' || input === 'd') && rowPending()) return
+    if (isMod(key) && (input === 'x' || input === 'r' || input === 'd') && (rowPending() || (compact && activePane === 'rail'))) return
     if (isMod(key) && input === 'x') {
       if (focusedSession !== undefined) stopSession(focusedSession)
       return
@@ -591,6 +593,8 @@ export function SessionSupervisor({
         : activePane === 'rail'
           ? withTabHint(t('home-hint-list'))
           : withTabHint(listHint)
+
+  const showPickerHint = compactRail && menu === undefined && rename === undefined && confirmRemove === undefined
 
   /** Content-local anchor for a keyboard-opened menu (screen coords minus inset). */
   const keyboardMenuAnchor = { col: inset.x + 2, row: inset.y + 3 }
@@ -745,7 +749,7 @@ export function SessionSupervisor({
             <Box flexGrow={1} />
             <Box flexShrink={0} paddingX={1}>
               <Text dimColor italic wrap={compactRail ? 'truncate-end' : undefined}>
-                <HintLine text={compactRail ? t(columns < 44 ? 'supervisor-choose-short' : 'supervisor-choose-workspace') : railHint} />
+                <HintLine text={showPickerHint ? t(columns < 44 ? 'supervisor-choose-short' : 'supervisor-choose-workspace') : railHint} />
               </Text>
             </Box>
           </ink-box>
