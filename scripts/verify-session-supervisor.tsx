@@ -2677,6 +2677,37 @@ for (const inline of [false, true]) {
   } finally { app.close() }
 }
 
+for (const inline of [false, true]) {
+  const a = session({ id: 'one', cwd: '/first/demo', title: { text: 'first job', source: 'prompt' } })
+  const b = session({ id: 'two', cwd: '/second/demo', title: { text: 'second job', source: 'prompt' } })
+  const target = makeChannel({ registry: [], cwd: a.cwd, backendId: 'claude', cols: 45, inline, sessions: [a, b] })
+  const app = await mountSupervisor(target)
+  const shown = () => app.lines().join('\n')
+  const gate = deferred()
+  try {
+    await settled(() => shown().includes('first job'))
+    app.write('\x1b[D\x1b[B')
+    check('one input batch previews the second same-named folder by path',
+      await settled(() => shown().includes('/second/demo') && shown().includes('Enter view')), shown())
+    target.plan = { defer: gate.promise, sessions: [b, a] }
+    const previous = target.landed
+    app.write('\u000c')
+    gate.resolve()
+    await settled(() => target.landed > previous)
+    check('the preview follows its workspace across a delayed listing',
+      await settled(() => target.landed > previous && shown().includes('/second/demo')), shown())
+    app.write('m')
+    check('the compact workspace menu has a keyboard route', await settled(() => shown().includes('Edit')), shown())
+    app.write('\x1b')
+    await settled(() => !shown().includes('Edit'))
+    app.write('\r')
+    check('confirming the reloaded preview opens the intended list', await settled(() => shown().includes('second job')), shown())
+    app.write('\x1b[D\x1b[B\r')
+    check('batched Left Down Enter changes workspace without resuming the prior row',
+      await settled(() => shown().includes('first job')) && !app.calls.some(c => c.startsWith('resumeTo:')), shown())
+  } finally { gate.resolve(); app.close() }
+}
+
 console.log('backend browser: a SECOND cwd is selectable on the rail')
 {
   // The backend browser case above lists Claude sessions that all share ONE

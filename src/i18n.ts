@@ -614,7 +614,8 @@ const dict = {
   'home-remove-detail': { zh: '只从列表移除，会话记录与磁盘目录都会保留', en: 'Only the list entry goes away; sessions and the directory stay' },
   // ── screens/SessionSupervisor.tsx（三合一会话管理：/resume /agentview /home）─
   'supervisor-title': { zh: '会话管理', en: 'Sessions' },
-  'supervisor-choose-workspace': { zh: '**↑↓** 选择 · **Enter** 查看 · **Esc** 返回', en: '**↑↓** select · **Enter** view · **Esc** back' },
+  'supervisor-choose-workspace': { zh: '**↑↓** 选择 · **Enter** 查看 · **m** 菜单 · **Esc** 返回', en: '**↑↓** select · **Enter** view · **m** menu · **Esc** back' },
+  'supervisor-choose-short': { zh: '**↑↓** **Enter** **m**菜单 **Esc**', en: '**↑↓** **Enter** **m** menu **Esc**' },
   'supervisor-unregistered': { zh: '未登记的工作区', en: 'Unregistered' },
   'supervisor-history-only': { zh: '仅历史', en: 'History only' },
   'supervisor-history-only-short': { zh: '历史', en: 'Hist' },

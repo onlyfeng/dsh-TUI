@@ -314,7 +314,15 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
    * cursor. Exactly one at a time: two cursors mean "where does Enter go?" has
    * no answer, and ←/→ is how this screen answers it.
    */
-  const [activePane, setActivePane] = useState<'rail' | 'list'>('list')
+  const [activePane, renderPane] = useState<'rail' | 'list'>('list')
+  // A terminal can send Left, Down and Enter in a single input frame.
+  const paneRef = useRef(activePane)
+  const previewId = useRef<string | undefined>(undefined)
+  const setActivePane = useCallback((pane: 'rail' | 'list'): void => {
+    paneRef.current = pane
+    if (pane === 'list') previewId.current = undefined
+    renderPane(pane)
+  }, [])
   const [pins, setPins] = useState<ReadonlySet<string>>(() => readSessionPins(pinsDir))
   /** A stored session being renamed / confirmed for deletion (non-DSH rows). */
   const [sessionRename, setSessionRename] = useState<{ id: string; draft: string } | undefined>(undefined)
@@ -493,6 +501,16 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
   React.useEffect(() => {
     setRailFocus(current => Math.min(current, Math.max(0, railEntries.length - 1)))
   }, [railEntries.length])
+
+  // A reload may reorder rows or reselect the committed workspace. The
+  // compact picker's preview has a separate identity until confirmation.
+  React.useLayoutEffect(() => {
+    if (columns >= RAIL_MIN_TOTAL_COLUMNS) previewId.current = undefined
+    if (previewId.current === undefined) return
+    const index = railEntries.findIndex(entry => entry.id === previewId.current)
+    if (index < 0) previewId.current = undefined
+    else setRailFocus(index)
+  }, [railEntries, columns])
 
   /**
    * Sessions whose recorded cwd is the selected workspace, minus the search
@@ -771,7 +789,10 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     setRailFocus(next)
     // Only the wide rail has a visible session preview. The narrow picker
     // commits on Enter or click so Esc can restore the list and its filter.
-    if (!railVisible) return
+    if (!railVisible) {
+      previewId.current = railEntries[next]?.id
+      return
+    }
     const entry = railEntries[next]
     if (entry !== undefined) selectEntry(entry)
   }, [railVisible, railEntries, selectEntry])
@@ -817,6 +838,7 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     setRailFocus,
     setFocusSessionId,
     activePane,
+    paneRef,
     pins,
     menu,
     setMenu,

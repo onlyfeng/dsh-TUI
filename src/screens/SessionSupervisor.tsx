@@ -127,6 +127,7 @@ export function SessionSupervisor({
     setRailFocus,
     setFocusSessionId,
     activePane,
+    paneRef,
     pins,
     menu,
     setMenu,
@@ -254,6 +255,8 @@ export function SessionSupervisor({
   }, [tabs, tab, switchTab])
 
   useInput((input, key) => {
+    const inRail = paneRef.current === 'rail'
+    const inPicker = compact && inRail
     // Modal layers own the keyboard, in the same order they render.
     // The draft is read through a ref: keystrokes that arrive in one batch
     // (typing, then Enter) must commit everything typed, not the last render.
@@ -361,7 +364,7 @@ export function SessionSupervisor({
     }
 
     if (key.escape) {
-      if (compactRail) {
+      if (inPicker) {
         cancelPicker()
         return
       }
@@ -399,29 +402,35 @@ export function SessionSupervisor({
     }
     if (key.rightArrow) {
       const entry = railEntries[railRef.current]
-      if (compactRail && entry !== undefined) selectEntry(entry)
+      if (inPicker && entry !== undefined) selectEntry(entry)
       else activateList()
       return
     }
     if (key.upArrow || key.wheelUp) {
-      if (activePane === 'rail') moveRail(-1)
+      if (inRail) moveRail(-1)
       else moveSession(-1)
       return
     }
     if (key.downArrow || key.wheelDown) {
-      if (activePane === 'rail') moveRail(1)
+      if (inRail) moveRail(1)
       else moveSession(1)
       return
     }
     if (key.pageUp || key.pageDown) {
-      if (activePane === 'list') moveSession(key.pageDown ? 1 : -1)
+      if (!inRail) moveSession(key.pageDown ? 1 : -1)
       else moveRail(key.pageDown ? 1 : -1)
       return
     }
     // The picker covers the filter and session actions. Don't send keystrokes
     // to an invisible session or edit a hidden query.
-    if (compactRail) {
+    if (inPicker) {
       const entry = railEntries[railRef.current]
+      if (entry !== undefined && input === 'm' && !isMod(key) && !key.meta && !key.super) {
+        const next = { path: entry.path, ...keyboardMenuAnchor, item: 0 }
+        menuRef.current = next
+        setMenu(next)
+        return
+      }
       if (isPlainReturn(key) && entry !== undefined) selectEntry(entry)
       if (isMod(key) && input === 'l') void reload()
       return
@@ -466,7 +475,8 @@ export function SessionSupervisor({
       // the old "start a session in this workspace" shortcut from either column.
       // Row 0 of the list is the new-session card, so it starts a session
       // instead of opening one.
-      if (activePane === 'list') {
+      if (!inRail) {
+        if (activePane === 'rail') return // Wait for the chosen list to paint.
         if (sessionIndex === 0) {
           if (selected !== undefined) newSessionIn(selected)
           return
@@ -583,8 +593,11 @@ export function SessionSupervisor({
 
   // Keep the selected directory in one place for DSH and external sources.
   // Wrap instead of animating a marquee; unusually long paths remain in the tooltip.
+  const preview = compactRail ? railEntries[railFocus] : undefined
+  const showPreviewPath = preview !== undefined && railEntries.some(entry => entry.id !== preview.id && entry.title === preview.title)
+  const pathEntry = compactRail ? (showPreviewPath ? preview : undefined) : selected
   const selectedPath = tab === DSH_TAB
-    ? compactRail || selected?.path === UNREGISTERED_RAIL_ID ? undefined : selected?.path
+    ? pathEntry?.path === UNREGISTERED_RAIL_ID ? undefined : pathEntry?.path
     : foreign.selected?.path || undefined
   const pathWidth = Math.max(1, columns - 2)
   const wrappedPath = selectedPath === undefined ? [] : wrapPathWidth(selectedPath, pathWidth)
@@ -729,7 +742,7 @@ export function SessionSupervisor({
             <Box flexGrow={1} />
             <Box flexShrink={0} paddingX={1}>
               <Text dimColor italic wrap={compactRail ? 'truncate-end' : undefined}>
-                <HintLine text={compactRail ? t('supervisor-choose-workspace') : railHint} />
+                <HintLine text={compactRail ? t(columns < 44 ? 'supervisor-choose-short' : 'supervisor-choose-workspace') : railHint} />
               </Text>
             </Box>
           </ink-box>
