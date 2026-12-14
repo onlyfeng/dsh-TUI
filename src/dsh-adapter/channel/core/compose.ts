@@ -517,12 +517,12 @@ export function createCoreChannel(
       if (!owner.current() || timeline === undefined) return { ok: false, reason: 'unavailable' }
       // The edit and the message it posts belong to the session that asked:
       // a switch while the service call is in flight must not post the
-      // request into the next session.
-      const sessionId = state.sessionId
-      return await timeline.edit(sessionId, request, {
+      // request into the next binding, even after returning to the same ID.
+      const capture = binding.capture()
+      return await timeline.edit(state.sessionId, request, {
         working: () => state.working,
         post: text => {
-          if (!owner.current() || state.sessionId !== sessionId) return Promise.resolve(false)
+          if (!owner.current() || !binding.isCurrent(capture)) return Promise.resolve(false)
           // The web client's rule: steer into a running turn, otherwise queue.
           // Through the generated-text entry, not the composer's submit: a plan
           // title never reads as a `!` shell route, the chat draft's staged
