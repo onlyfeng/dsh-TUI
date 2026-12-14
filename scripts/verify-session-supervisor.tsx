@@ -2702,8 +2702,9 @@ for (const inline of [false, true]) {
     await settled(() => !shown().includes('Edit'))
     app.write('\r')
     check('confirming the reloaded preview opens the intended list', await settled(() => shown().includes('second job')), shown())
-    app.write('\x1b[D\x1b[B\r')
-    check('batched Left Down Enter changes workspace without resuming the prior row',
+    // Two raw CR bytes coalesce into a paste. CSI-u encodes distinct keys.
+    app.write('\x1b[D\x1b[B\x1b[13u\x1b[13u')
+    check('batched Left Down Enter Enter changes workspace without resuming the prior row',
       await settled(() => shown().includes('first job')) && !app.calls.some(c => c.startsWith('resumeTo:')), shown())
   } finally { gate.resolve(); app.close() }
 }
