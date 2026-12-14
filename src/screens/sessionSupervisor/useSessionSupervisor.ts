@@ -558,8 +558,9 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
 
   /** Enter the workspace column. */
   const activateRail = useCallback((): void => {
+    if (columns < RAIL_MIN_TOTAL_COLUMNS) previewId.current = railEntries[railRef.current]?.id
     setActivePane('rail')
-  }, [])
+  }, [columns, railEntries, setActivePane])
 
   const railWidth = columns >= RAIL_MIN_TOTAL_COLUMNS
     ? Math.min(RAIL_WIDTH_MAX, Math.max(RAIL_WIDTH_MIN, Math.floor(columns * 0.3)))
@@ -648,12 +649,12 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     // Row clicks, keyboard confirmation and the Edit menu action all commit
     // the compact picker. Only a wide rail stays visible for a live preview.
     setActivePane(railVisible ? 'rail' : 'list')
-    if (!railVisible) setQuery('')
     setSelectedPath(entry.from === 'registry' ? entry.path : undefined)
     setSelectedUnregisteredId(entry.from === 'unregistered' ? entry.id : undefined)
     setSelectionManual(true)
     if (selected === undefined || !samePath(selected.path, entry.path)) {
       listPending.current = true
+      if (!railVisible) setQuery('')
       // One selection belongs to the current workspace, without a per-workspace
       // memory. A cold group's default follows incoming rows until list movement.
       initialFocusPending.current = true

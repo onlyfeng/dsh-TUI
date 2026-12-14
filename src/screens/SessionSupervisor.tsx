@@ -422,6 +422,11 @@ export function SessionSupervisor({
       else moveRail(key.pageDown ? 1 : -1)
       return
     }
+    if (isMod(key) && input === 'n') {
+      const entry = railEntries[railRef.current]
+      if (entry !== undefined) newSessionIn(entry)
+      return
+    }
     // The picker covers the filter and session actions. Don't send keystrokes
     // to an invisible session or edit a hidden query.
     if (inPicker) {
@@ -441,11 +446,6 @@ export function SessionSupervisor({
     if (key.backspace || key.delete) {
       setFilterFocused(true)
       setQuery(text => text.slice(0, -1))
-      return
-    }
-    if (isMod(key) && input === 'n') {
-      const entry = railEntries[railRef.current]
-      if (entry !== undefined) newSessionIn(entry)
       return
     }
     if (isMod(key) && input === 'l') {
