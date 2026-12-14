@@ -2010,8 +2010,10 @@ for (const action of ['rename', 'remove']) {
     app.write('\n')
     check('LF opens the ' + action + ' prompt', await settled(() => shown().includes(action === 'rename' ? '✎' : 'Remove workspace')), shown())
     if (action === 'rename') {
+      app.write('\x1b[200~\n\x1b[201~')
       app.write('Z')
-      await settled(() => shown().includes('AlphaZ'))
+      check('a pasted LF leaves the rename prompt editable',
+        await settled(() => shown().includes('AlphaZ')) && !app.calls.some(call => call.startsWith('renameWorkspace:')), shown())
     }
     app.write('\n')
     const expected = action === 'rename' ? 'renameWorkspace:' + alphaDir + ':AlphaZ' : 'removeWorkspace:' + alphaDir
