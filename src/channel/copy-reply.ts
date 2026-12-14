@@ -6,7 +6,7 @@
  * tools produces several assistant rows (narration before the call, the final
  * answer after it), and users asking for "the answer" mean the last one. The
  * extractor therefore keeps, per turn, the last non-empty `assistant` row and
- * starts a new turn at a `user` or `turn-summary` boundary. Reasoning, tool
+ * follows the backend turn across steers and teammate messages. Reasoning, tool
  * cards, notices, local reports and turn summaries never become copy sources.
  *
  * `[N]` is the Nth-latest reply (1 = most recent), matching the established
@@ -71,10 +71,10 @@ export function parseCopyCount(raw: string): number | undefined {
 /**
  * Collect the copyable replies from the projected transcript, oldest first.
  *
- * A `user` or `turn-summary` row closes the turn before it; within a turn only
- * the LAST non-empty `assistant` row survives, so an assistant narration
- * followed by tool calls and a final answer yields the answer alone. Rows
- * before the first user row (a resumed window) count as one turn of their own.
+ * Only the last non-empty assistant text survives each turn. Use the backend
+ * turn when available: a steer or a teammate message can land between steps,
+ * and a turn with no usage may have no summary. Untagged user rows and turn
+ * summaries still close the previous reply for legacy transcripts.
  *
  * Invisible leading `⏵` self-narration lines are stripped on unfolded settled
  * rows (matching `MessageList`); folded rows keep their flattened preview
@@ -90,6 +90,7 @@ export function assistantReplies(
 ): AssistantReply[] {
   const replies: AssistantReply[] = []
   let current: { text: string; folded: boolean; streaming: boolean; narrationOnly: boolean } | undefined
+  let turn: number | undefined
   const flush = (): void => {
     if (current !== undefined) {
       replies.push({
@@ -101,11 +102,19 @@ export function assistantReplies(
     current = undefined
   }
   for (const row of rows) {
-    if (row.kind === 'user' || row.kind === 'turn-summary') {
+    if (row.kind === 'turn-summary') {
       flush()
+      turn = undefined
       continue
     }
-    if (row.kind !== 'assistant') continue
+    if (row.kind !== 'assistant' && row.kind !== 'user') continue
+    if (row.kind === 'user') {
+      if (row.turn === undefined || row.turn !== turn) flush()
+      turn = row.turn
+      continue
+    }
+    if (row.turn !== undefined && turn !== undefined && row.turn !== turn) flush()
+    turn = row.turn ?? turn
     if (row.streaming === true) {
       // An active streaming step supersedes any earlier settled narration in
       // this turn even when its initial delta is whitespace or a partial `⏵`

@@ -104,6 +104,8 @@ export interface WorkingActivityView {
 export interface ChatRow {
   id: number
   kind: 'user' | 'assistant' | 'tool' | 'notice' | 'reasoning' | 'interrupt' | 'local' | 'local-output' | 'compact' | 'subagent' | 'job' | 'turn-summary'
+  /** Backend turn of an assistant or in-turn user row, when known. */
+  turn?: number
   /** Extra label for non-human user rows (e.g. `steering`). */
   label?: string
   /** `user` rows another agent sent (an Agent Teams peer message): its name. */
