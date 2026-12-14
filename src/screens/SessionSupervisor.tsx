@@ -1015,22 +1015,20 @@ export function SessionSupervisor({
         and the user is looking at the list of sessions precisely when they
         want to know which one that is. It renders below the panes rather than
         over them so the row it belongs to stays visible while answering.
-        Its transparent container covers the panes so mouse events cannot
-        reach the list behind the prompt.
+        Keep the pointer shield separate: repainting the prompt must not
+        clear the list under a full-screen absolute ancestor.
       */}
       {approval !== null && (
-        <Box
-          position="absolute" top={0} left={0} width={columns} height={rows}
-          flexDirection="column" justifyContent="flex-end"
-        >
-          <Box flexDirection="column" flexShrink={0} paddingBottom={1} opaque>
+        <>
+          <Box position="absolute" top={0} left={0} width={columns} height={rows} />
+          <Box position="absolute" bottom={0} left={0} width={columns} flexDirection="column" paddingBottom={1} opaque>
             <ApprovalPanel
               approval={approval}
               background={approval.agentId !== channel.agentId}
               onDecide={onApprove}
             />
           </Box>
-        </Box>
+        </>
       )}
 
     </Box>
