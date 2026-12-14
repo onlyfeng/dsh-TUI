@@ -16,7 +16,7 @@ import { ApprovalPanel } from '../components/approvals/ApprovalPanel.js'
 import type { PermissionPanelDecision, PermissionPanelOutcome, PermissionPanelSnapshot } from '../channel/permissions.js'
 import { useTerminalFocus } from '../ink/hooks/use-terminal-focus.js'
 import { useDeclaredCursor, useNativeCursor } from '../ink/hooks/use-declared-cursor.js'
-import { isPlainReturn, isMod } from '../utils/modifiers.js'
+import { isPlainReturn, isPlainReturnInput, isMod } from '../utils/modifiers.js'
 import { truncateWidth, wrapPathWidth } from '../sessions/format.js'
 import { clearTooltip, useTooltip } from '../components/Tooltip.js'
 import { normalizeWorkspaceCwd } from '../sessions/view.js'
@@ -128,7 +128,8 @@ export function SessionSupervisor({
     setFocusSessionId,
     activePane,
     paneRef,
-    listPending,
+    rowPending,
+    focusRailRow,
     pins,
     menu,
     setMenu,
@@ -437,7 +438,7 @@ export function SessionSupervisor({
         setMenu(next)
         return
       }
-      if (isPlainReturn(key) && entry !== undefined) selectEntry(entry)
+      if (isPlainReturnInput(input, key) && entry !== undefined) selectEntry(entry)
       if (isMod(key) && input === 'l') void reload()
       return
     }
@@ -452,6 +453,9 @@ export function SessionSupervisor({
       void reload()
       return
     }
+    // A compact selection can close the picker between two bytes in one
+    // input frame. Stop, rename and delete must wait for the same row as Enter.
+    if (isMod(key) && (input === 'x' || input === 'r' || input === 'd') && rowPending()) return
     if (isMod(key) && input === 'x') {
       if (focusedSession !== undefined) stopSession(focusedSession)
       return
@@ -470,14 +474,14 @@ export function SessionSupervisor({
       if (activePane === 'list' && focusedSession !== undefined) setConfirmDelete(focusedSession.id)
       return
     }
-    if (isPlainReturn(key)) {
+    if (isPlainReturnInput(input, key)) {
       // Enter means "the thing the active column is showing": its action menu
       // for a workspace, that session for the session list. Ctrl/Cmd+Enter keeps
       // the old "start a session in this workspace" shortcut from either column.
       // Row 0 of the list is the new-session card, so it starts a session
       // instead of opening one.
       if (!inRail) {
-        if (activePane === 'rail' || listPending.current) return // Wait for the chosen list to paint.
+        if (activePane === 'rail' || rowPending()) return
         if (sessionIndex === 0) {
           if (selected !== undefined) newSessionIn(selected)
           return
@@ -725,14 +729,12 @@ export function SessionSupervisor({
                   onSelect={(event): void => {
                     event.stopImmediatePropagation()
                     setFilterFocused(false)
-                    railRef.current = absolute
-                    setRailFocus(absolute)
+                    focusRailRow(absolute)
                     selectEntry(entry)
                   }}
                   onMenu={(event: ContextMenuEvent): void => {
                     event.stopImmediatePropagation()
-                    railRef.current = absolute
-                    setRailFocus(absolute)
+                    focusRailRow(absolute)
                     const next = { path: entry.path, col: event.col, row: event.row, item: 0 }
                     menuRef.current = next
                     setMenu(next)

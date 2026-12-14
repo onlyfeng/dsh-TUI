@@ -133,7 +133,7 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
   const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'error' } | undefined>(undefined)
   /** Live status and occupancy are re-read on their own clock, not the listing's. */
   const [pulse, setPulse] = useState(0)
-  const [query, setQuery] = useState('')
+  const [query, renderQuery] = useState('')
 
   /**
    * Cross-process occupancy, re-read on the SAME tick as the live state.
@@ -317,10 +317,14 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
   const [activePane, renderPane] = useState<'rail' | 'list'>('list')
   // A terminal can send Left, Down and Enter in a single input frame.
   const paneRef = useRef(activePane)
-  // Several keys can arrive in one frame. A new list has no safe Enter
-  // target until React commits it, even if both panes changed in that frame.
+  // Before commit, the rendered row still belongs to the old workspace,
+  // filter or cursor. Never use it for a keyboard action in the same batch.
   const listPending = useRef(false)
-  React.useLayoutEffect(() => { listPending.current = false })
+  const movingTo = useRef<number | undefined>(undefined)
+  React.useLayoutEffect(() => {
+    listPending.current = false
+    movingTo.current = undefined
+  })
   const previewId = useRef<string | undefined>(undefined)
   const setActivePane = useCallback((pane: 'rail' | 'list'): void => {
     paneRef.current = pane
@@ -342,6 +346,16 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
   menuRef.current = menu
   const queryRef = useRef(query)
   queryRef.current = query
+  const setQuery = useCallback((value: React.SetStateAction<string>): void => {
+    const next = typeof value === 'function' ? value(queryRef.current) : value
+    queryRef.current = next
+    renderQuery(next)
+  }, [])
+  const focusRailRow = useCallback((index: number): void => {
+    railRef.current = index
+    setRailFocus(index)
+    if (columns < RAIL_MIN_TOTAL_COLUMNS) previewId.current = railEntries[index]?.id
+  }, [columns, railEntries])
 
   const now = Date.now()
 
@@ -777,30 +791,32 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     // row is a workspace and the cursor is an entry index over that list alone.
     const total = Math.max(1, railEntries.length)
     const next = (railRef.current + by + total) % total
-    railRef.current = next
-    setRailFocus(next)
-    // Only the wide rail has a visible session preview. The narrow picker
-    // commits on Enter or click so Esc can restore the list and its filter.
-    if (!railVisible) {
-      previewId.current = railEntries[next]?.id
-      return
-    }
+    focusRailRow(next)
+    // Only the wide rail has a visible session preview.
+    if (!railVisible) return
     const entry = railEntries[next]
     if (entry !== undefined) selectEntry(entry)
-  }, [railVisible, railEntries, selectEntry])
+  }, [railVisible, railEntries, selectEntry, focusRailRow])
 
   const moveSession = useCallback((by: 1 | -1): void => {
+    if (listPending.current || queryRef.current !== query) return
     // +1: the cursor space includes the new-session card as row 0, and with an
     // EMPTY list the card is still a row the user can stand on. Clamping the
     // index at 0 instead would have made ↓/↑ do nothing at all there.
     const total = visibleSessions.length + 1
-    const next = Math.min(total - 1, Math.max(0, sessionIndex + by))
+    // Consecutive arrows still accumulate over a stable list. The transient
+    // index is discarded on commit and never selects an action target.
+    const next = Math.min(total - 1, Math.max(0, (movingTo.current ?? sessionIndex) + by))
+    movingTo.current = next
     // Landing on the card CLEARS the id: leaving the last session's id in place
     // made the derived index resolve back to that session's row, which is what
     // put `❯` on the first session while the user had selected the card.
     const landed = sessionAt(next)
     setFocusSessionId(landed?.id)
-  }, [visibleSessions, sessionAt, sessionIndex, setFocusSessionId])
+  }, [visibleSessions, sessionAt, sessionIndex, setFocusSessionId, query])
+
+  const rowPending = (): boolean => listPending.current || queryRef.current !== query ||
+    (movingTo.current !== undefined && movingTo.current !== sessionIndex)
 
   /** The session under the cursor, or undefined while the card (row 0) holds it. */
   const focusedSession = sessionAt(sessionIndex)
@@ -831,7 +847,8 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     setFocusSessionId,
     activePane,
     paneRef,
-    listPending,
+    rowPending,
+    focusRailRow,
     pins,
     menu,
     setMenu,
