@@ -99,8 +99,18 @@ const CSI = '\x1b['
 
 checkBoolean(
   'native Windows terminals enable win32-input-mode',
-  supportsWin32InputMode('win32', undefined, undefined, {}),
+  supportsWin32InputMode('win32', 'Windows_Terminal', undefined, {}),
   true,
+)
+checkBoolean(
+  'Orca on Windows keeps VT arrows intact instead of decoding a standalone Escape',
+  supportsWin32InputMode('win32', 'Orca', '1.0.0', {}),
+  false,
+)
+checkBoolean(
+  'lowercase Orca with no version also keeps VT input',
+  supportsWin32InputMode('win32', 'orca', '', {}),
+  false,
 )
 checkBoolean(
   'Termy-style xterm.js hosts keep standard VT input on Windows',
@@ -129,7 +139,7 @@ for (const environment of [
     supportsWin32InputMode('win32', 'vscode', '1.103.0', environment), false)
 }
 checkBoolean('empty markers and an inactive opt-out preserve native Windows support',
-  supportsWin32InputMode('win32', undefined, undefined, {
+  supportsWin32InputMode('win32', '', '', {
     NVIM: '', VIM_TERMINAL: '', DSH_TUI_DISABLE_WIN32_INPUT_MODE: '0',
   }), true)
 

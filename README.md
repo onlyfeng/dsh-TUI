@@ -90,7 +90,7 @@ For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the upd
 
 Full commands, Mermaid / LaTeX / Kitty images, notifications, and mouse controls: [Interaction and commands](docs/interaction.en.md) · [User guide](docs/user-guide.en.md).
 
-In `/resume`, if the workspace sidebar does not fit, press **←** or click **Workspaces** to open the picker. Move with **↑↓** and press **Enter** or **→** to see the workspace's conversations. **Esc** returns to the previous list and keeps the search.
+In `/resume`, if the workspace sidebar does not fit, press **←** or click **Workspaces** to open the picker. Move with **↑↓** and press **Enter** or **→** to see the workspace's conversations. **Esc** returns to the previous list and keeps the search. On Windows, Orca uses VT input to keep arrow keys intact.
 
 ## Plugin Ecosystem
 
