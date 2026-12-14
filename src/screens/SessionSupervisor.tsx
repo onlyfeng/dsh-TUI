@@ -182,7 +182,9 @@ export function SessionSupervisor({
   const [filterFocused, setFilterFocused] = useState(false)
   const cursorActive = approval === null && menu === undefined && tabMenu === undefined
     && rename === undefined && confirmRemove === undefined && sessionRename === undefined && confirmDelete === undefined
-  const searchCursor = filterFocused || (!railVisible && activePane === 'rail')
+  const compact = !railVisible && tab === DSH_TAB
+  const compactRail = compact && activePane === 'rail'
+  const searchCursor = filterFocused && !compactRail
   const nativeCursor = useNativeCursor()
   const newSessionCursorRef = useDeclaredCursor({
     line: 0, column: 0, active: tab === DSH_TAB && cursorActive && !searchCursor && cardFocused,
@@ -195,6 +197,12 @@ export function SessionSupervisor({
   const focusList = (): void => {
     setFilterFocused(false)
     activateList()
+  }
+  const cancelPicker = (): void => {
+    const index = railEntries.findIndex(entry => entry.id === selected?.id)
+    railRef.current = Math.max(0, index)
+    setRailFocus(railRef.current)
+    focusList()
   }
   const tabMenuRef = useRef(tabMenu)
   tabMenuRef.current = tabMenu
@@ -353,6 +361,10 @@ export function SessionSupervisor({
     }
 
     if (key.escape) {
+      if (compactRail) {
+        cancelPicker()
+        return
+      }
       if (notice !== undefined) {
         setNotice(undefined)
         return
@@ -386,7 +398,9 @@ export function SessionSupervisor({
       return
     }
     if (key.rightArrow) {
-      activateList()
+      const entry = railEntries[railRef.current]
+      if (compactRail && entry !== undefined) selectEntry(entry)
+      else activateList()
       return
     }
     if (key.upArrow || key.wheelUp) {
@@ -402,6 +416,14 @@ export function SessionSupervisor({
     if (key.pageUp || key.pageDown) {
       if (activePane === 'list') moveSession(key.pageDown ? 1 : -1)
       else moveRail(key.pageDown ? 1 : -1)
+      return
+    }
+    // The picker covers the filter and session actions. Don't send keystrokes
+    // to an invisible session or edit a hidden query.
+    if (compactRail) {
+      const entry = railEntries[railRef.current]
+      if (isPlainReturn(key) && entry !== undefined) selectEntry(entry)
+      if (isMod(key) && input === 'l') void reload()
       return
     }
     // Typing moves the native caret into the live filter; arrows and Enter
@@ -544,6 +566,7 @@ export function SessionSupervisor({
   const withTabHint = (text: string): string => (tabs.length < 2 ? text : `${text} · ${t('supervisor-hint-tabs')}`)
 
   const listHint = dshBackend ? t('supervisor-hint-list') : t(archiveSessions ? 'supervisor-hint-list-archive' : 'supervisor-hint-list-backend')
+  const workspaceLabel = t('home-section-workspaces', { n: railEntries.length })
   const railHint = rename !== undefined
     ? t('home-hint-rename')
     : confirmRemove !== undefined
@@ -561,7 +584,7 @@ export function SessionSupervisor({
   // Keep the selected directory in one place for DSH and external sources.
   // Wrap instead of animating a marquee; unusually long paths remain in the tooltip.
   const selectedPath = tab === DSH_TAB
-    ? selected?.path === UNREGISTERED_RAIL_ID ? undefined : selected?.path
+    ? compactRail || selected?.path === UNREGISTERED_RAIL_ID ? undefined : selected?.path
     : foreign.selected?.path || undefined
   const pathWidth = Math.max(1, columns - 2)
   const wrappedPath = selectedPath === undefined ? [] : wrapPathWidth(selectedPath, pathWidth)
@@ -619,7 +642,11 @@ export function SessionSupervisor({
           </Box>
         )}
       </Box>
-      <Divider bleed />
+      {compact ? (
+        <Box height={1} flexShrink={0} onClick={compactRail ? cancelPicker : focusRail}>
+          <Text color="suggestion" bold wrap="truncate-end">{` ← ${compactRail ? t('supervisor-title') : workspaceLabel}`}</Text>
+        </Box>
+      ) : <Divider bleed />}
       {pathRows > 0 && (
         <Box flexDirection="column" flexShrink={0} paddingX={1} {...pathTooltip}>
           {pathLines.map((line, index) => <Text key={index} dimColor>{line}</Text>)}
@@ -645,7 +672,7 @@ export function SessionSupervisor({
       )}
       {tab === DSH_TAB && (
       <Box flexDirection="row" flexGrow={1} flexShrink={1} overflow="hidden">
-        {railVisible && (
+        {(railVisible || compactRail) && (
           <ink-box
             style={{ flexDirection: 'column', width: railWidth, height: '100%', flexShrink: 0, overflow: 'hidden' }}
             onClick={focusRail}
@@ -658,7 +685,7 @@ export function SessionSupervisor({
             <Box height={1} flexShrink={0} overflow="hidden" paddingX={1}>
               <Text dimColor>{truncateWidth(
                 railEntries.length === entries.length
-                  ? t('home-section-workspaces', { n: entries.length })
+                  ? workspaceLabel
                   : t('supervisor-workspace-groups', { registered: entries.length, history: railEntries.length - entries.length }),
                 railWidth - 2,
               )}</Text>
@@ -701,7 +728,9 @@ export function SessionSupervisor({
             })}
             <Box flexGrow={1} />
             <Box flexShrink={0} paddingX={1}>
-              <Text dimColor italic><HintLine text={railHint} /></Text>
+              <Text dimColor italic wrap={compactRail ? 'truncate-end' : undefined}>
+                <HintLine text={compactRail ? t('supervisor-choose-workspace') : railHint} />
+              </Text>
             </Box>
           </ink-box>
         )}
@@ -712,7 +741,7 @@ export function SessionSupervisor({
           </Box>
         )}
 
-        <Box
+        {!compactRail && <Box
           flexDirection="column"
           width={sessionWidth}
           height="100%"
@@ -843,7 +872,7 @@ export function SessionSupervisor({
               <HintLine text={sessionRename !== undefined ? t('supervisor-hint-session-rename') : filtered ? t('supervisor-hint-filter') : withTabHint(listHint)} />
             </Text>
           </Box>
-        </Box>
+        </Box>}
       </Box>
       )}
 
