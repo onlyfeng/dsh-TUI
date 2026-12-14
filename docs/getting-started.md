@@ -16,7 +16,7 @@
 
 ## 前置条件
 
-- 主验证线 DSH `0.3.0-rc.2` 需要 Node.js `^24.22.3 || >=26.13.1`。DSH `0.2.2` CLI 仍支持 Node.js `>=24.9.0`。`/update` 不会把引擎升到当前 Node 跑不了的版本。CI 使用 Node 24；TUI 包自身保留 `^22.19 || >=24`，用于更早的受支持宿主。
+- 主验证线 DSH `0.3.0-rc.2` 需要 Node.js `^24.22.3 || >=26.13.1`。DSH `0.2.2-rc.5` CLI 仍支持 Node.js `>=24.9.0`。`/update` 不会把引擎升到当前 Node 跑不了的版本。CI 使用 Node 24；TUI 包自身保留 `^22.19 || >=24`，用于更早的受支持宿主。
 - 官方 DeepSeek Harness CLI：`@deepseek-ai/dsh`。
 - `pnpm` **10 或更高**（CI 使用 11）。`dsh plugin` 把 profile 内的包安装
   交给 pnpm；pnpm 9 的传递依赖提升行为不同，会让 `dsh-working-activity`
@@ -43,6 +43,10 @@ $env:DEEPSEEK_API_KEY = 'your-key'
 并把接入进来的模型选一个作为默认——环境变量只是「你也可以这样做」的那条路。
 
 ## 安装
+
+先确认引擎和 TUI 的版本匹配。npm 发布的 `dsh-tui@0.21.2` 支持到 DSH `0.3.0-rc.1`。
+使用这个版本的 TUI 时，在下面的安装命令中将引擎写成 `@deepseek-ai/dsh@0.3.0-rc.1`。
+若 Node.js 满足 `>=24.9.0` 却不满足主验证线要求，可选 `@deepseek-ai/dsh@0.2.2-rc.5`。
 
 最快路径（全局安装后自带 `dsh-tui` 直达命令）：
 
@@ -285,7 +289,7 @@ pnpm 轮换全局安装组后，直接 DSH 启动路径会重新解析并探测�
 ```sh
 # 只对齐 TUI
 dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@latest
-# 对齐引擎（Node 不满足 ^24.22.3 || >=26.13.1 时改装仍受支持的 0.2.2-rc.5）
+# 仅在已安装的 TUI 声明支持 0.3.0-rc.2 且 Node.js 满足要求时执行以下引擎命令
 npm install -g @deepseek-ai/dsh@0.3.0-rc.2
 # 或（pnpm 全局布局；先确认 dsh 所在全局组只有它自己，
 # 否则单包安装会替换整组并移除同组其他命令）
