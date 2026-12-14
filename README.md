@@ -29,7 +29,7 @@ dsh-tui   # or short alias: dst
 
 Sign in via `/auth` or `/provider` (or set `DEEPSEEK_API_KEY`), and run `/update` anytime for a one-shot aligned upgrade. Full setup and troubleshooting: [Getting started](docs/getting-started.en.md).
 
-For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the update instructions users should see when they run `/update` or `dsh-tui update`. This also disables background update checks.
+For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the update instructions users should see when they run `/update` or `dsh-tui update`. This also disables background update checks. If same-version launcher and profile patches differ, startup shows these instructions and leaves both copies untouched.
 
 > **Windows security note**: the default Windows profile runs with `danger-full-access` and `never` approval. Tighten it before launching near sensitive credentials or untrusted repos — see [Permissions and security boundary](docs/architecture.en.md#permissions-and-security-boundary).
 
@@ -37,7 +37,7 @@ For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the upd
 
 <h3 align="center">Split Workspace, Side-by-Side Diffs &amp; Agent Teams</h3>
 
-<p align="center">Streaming thinking, split diff cards, a resizable <code>Ctrl+B</code> side panel (9 built-in panels), clickable timeline rail, segmented context bar, and live TPS gauge — rendered natively in your terminal.</p>
+<p align="center">Streaming thinking, split diff cards, a resizable <code>Ctrl+B</code> side panel (9 built-in panels, plus a task timeline with the DSH timeline plugin), clickable timeline rail, segmented context bar, and live TPS gauge — rendered natively in your terminal.</p>
 
 <p align="center">
   <picture>
@@ -88,7 +88,7 @@ For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the upd
 | `/model` `/kernel` `/resume` `/team` `/settings` | Model & effort · switch kernel · session manager · Agent Teams · settings |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | Side panel · toggle details · project history search · rewind · all shortcuts |
 
-Full commands, Mermaid / LaTeX / Kitty images, notifications, and mouse controls: [Interaction and commands](docs/interaction.en.md) · [User guide](docs/user-guide.en.md).
+Full commands, Mermaid / LaTeX / Kitty & Sixel images (with colored half-block transcript thumbnails when graphics are unavailable), notifications, and mouse controls: [Interaction and commands](docs/interaction.en.md) · [User guide](docs/user-guide.en.md).
 
 On the current backend tab in the `/resume` session manager, if the workspace sidebar does not fit, press **←** or click **Workspaces** to open the picker. Move with **↑↓** and press **Enter** or **→** to see the workspace's conversations. Press **m** for available workspace actions. **Esc** returns to the previous list and keeps the search. On Windows, Orca uses VT input to keep arrow keys intact.
 

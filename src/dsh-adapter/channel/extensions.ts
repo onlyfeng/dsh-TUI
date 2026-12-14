@@ -480,8 +480,12 @@ export function attachDshExtensions(
     // boundary) instead of degrading into a turn-end followup (issue #1072).
     working: () => state.working,
     // Attached-context pass-through: the skill catalog never loses the
-    // FIFO/decision fence.
-    deliverUserText: (text, placement, attach) => core.input.deliverUserText(text, placement, [], attach),
+    // FIFO/decision fence. The handler binds admitted blocks to the tokens
+    // this invocation submitted; the channel just carries those capabilities.
+    deliverUserText: (text, placement, attach, images) => {
+      core.input.deliverUserText(text, placement, images ?? [], attach)
+    },
+    bindAdmittedImages: (text, attachments) => core.composer.bindAdmittedImages(text, attachments),
   })
   const { viewOptions: skillViewOptions, registryFor: skillRegistryFor, sharedRegistryFor: sharedSkillRegistryFor, refreshCommands: refreshCommandList, refreshSkillCommands } = skillCatalog
   // Each helper captures binding/cwd at invocation, rather than receiving a
@@ -647,6 +651,10 @@ export function attachDshExtensions(
     seedActivity: options.seedActivity,
     seedContextOccupancy: options.seedContextOccupancy,
     seedTeam: options.seedTeam,
+    seedProjections: session => {
+      options.timeline?.seed(session)
+      options.executionHost?.seed(session)
+    },
     onBind: agent => toolScope.apply(agent),
     inputConvergence: core.inputConvergence,
     modelSelection,
