@@ -16,7 +16,7 @@ The prerequisites below apply to command-line installation. The EXE includes its
 
 ## Prerequisites
 
-- The primary validated DSH `0.3.0-rc.2` needs Node.js `^24.22.3 || >=26.13.1`. The DSH `0.2.2` CLI still supports Node.js `>=24.9.0`. `/update` never moves the engine to a release the current Node cannot run. CI uses Node 24. The TUI package itself retains `^22.19 || >=24` for older supported hosts.
+- The primary validated DSH `0.3.0-rc.2` needs Node.js `^24.22.3 || >=26.13.1`. The DSH `0.2.2-rc.5` CLI still supports Node.js `>=24.9.0`. `/update` never moves the engine to a release the current Node cannot run. CI uses Node 24. The TUI package itself retains `^22.19 || >=24` for older supported hosts.
 - The official DeepSeek Harness CLI: `@deepseek-ai/dsh`.
 - `pnpm` **10 or newer** (CI uses 11). `dsh plugin` delegates profile
   installation to pnpm; pnpm 9 hoists transitive dependencies differently,
@@ -50,6 +50,11 @@ the models it brought in as the default — the environment variable is only the
 do this" path. A normal profile launch reads the environment variable directly when it is set.
 
 ## Install
+
+Match the engine to your TUI version. The published `dsh-tui@0.21.2` supports DSH through
+`0.3.0-rc.1`. For that TUI, use `@deepseek-ai/dsh@0.3.0-rc.1` in the install command below.
+If Node.js meets `>=24.9.0` but falls outside the primary range, use
+`@deepseek-ai/dsh@0.2.2-rc.5`.
 
 ```sh
 # Install the official CLI
@@ -330,7 +335,7 @@ downgrade; for an unpublished release it only asks you to wait):
 ```sh
 # TUI only
 dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@latest
-# engine (on a Node outside ^24.22.3 || >=26.13.1, install the still-supported 0.2.2-rc.5)
+# Run the engine commands only if your installed TUI and Node.js both support DSH 0.3.0-rc.2.
 npm install -g @deepseek-ai/dsh@0.3.0-rc.2
 # or, for a pnpm global layout (first confirm the global group holds dsh
 # alone; a one-package install replaces the whole group and its other commands):
