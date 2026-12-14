@@ -2643,6 +2643,11 @@ for (const inline of [false, true]) {
   const selectedRow = (text: string) => app.lines().some(line => line.includes('❯') && line.includes(text))
   try {
     check('the source row is visible before switching', await settled(() => selectedRow('active thread')), shown())
+    app.write('\x1b[D')
+    check('the compact picker covers the active session', await settled(() => shown().includes('Enter view')), shown())
+    app.write('\x1b[13u\x18')
+    check('returning to the same workspace cannot stop the hidden session in that frame',
+      await settled(() => selectedRow('active thread') && !shown().includes('Enter view')) && !app.calls.includes('stop:batch-active'), shown())
     app.write('\x1b[D\x1b[B\x1b[13u\x18\x1b[A')
     check('switching a workspace blocks stop and movement against stale rows',
       await settled(() => selectedRow('first topic')) && !app.calls.includes('stop:batch-active'), shown())
@@ -2735,11 +2740,16 @@ for (const inline of [false, true]) {
     gate.resolve()
     check('the preview follows its workspace across a delayed listing',
       await settled(() => target.landed > previous && app.lines().some(line => /demo\s+2/u.test(line)) && shown().includes('/second/demo')), shown())
+    app.write('\x1b[200~m\x1b[201~')
+    app.write('\x1b[A')
+    check('pasting m leaves arrows with the picker',
+      await settled(() => shown().includes('/first/demo')) && !shown().includes('Edit'), shown())
+    app.write('\x1b[B')
+    check('the original preview can be selected again', await settled(() => shown().includes('/second/demo')), shown())
     app.write('m')
-    check('the compact workspace menu has a keyboard route', await settled(() => shown().includes('Edit')), shown())
-    app.write('\x1b')
-    await settled(() => !shown().includes('Edit'))
-    app.write('\r')
+    check('the workspace menu shows its own confirmation hint',
+      await settled(() => shown().includes('Edit') && shown().includes('Enter confirm') && !shown().includes('Enter view')), shown())
+    app.write('\n')
     check('confirming the reloaded preview opens the intended list', await settled(() => shown().includes('second job')), shown())
     // Two raw CR bytes coalesce into a paste. CSI-u encodes distinct keys.
     app.write('\x1b[D\x1b[B\x1b[13u\x1b[13u')
