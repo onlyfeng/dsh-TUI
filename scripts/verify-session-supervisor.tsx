@@ -1988,6 +1988,9 @@ console.log('removing a registration keeps its history visibly distinct (#1040)'
     check('an approval keeps the session list visible',
       await settled(() => shown().includes('← Workspaces (1)') && shown().includes('Allow once')), shown())
     check('the approval covers the old list shortcuts', !shown().includes('Ctrl+X stop'), shown())
+    app.write('\x1b[B')
+    check('moving the approval cursor keeps the underlying session list visible',
+      await settled(() => shown().includes('❯2. No')) && shown().includes('← Workspaces (1)') && shown().includes('New session'), shown())
     await app.click('New session')
     await app.click('Workspaces (1)')
     await app.click('Allow once')
