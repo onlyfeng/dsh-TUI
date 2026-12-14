@@ -2666,6 +2666,14 @@ for (const inline of [false, true]) {
     await settled(() => !shown().includes('other topic'))
     app.write('\r')
     check('Enter resumes the selected conversation', await settled(() => app.calls.includes('resumeTo:compact-c')), app.calls.join(' '))
+    if (!inline) {
+      await app.click('Workspaces (2)')
+      await app.rightClick('alpha')
+      await app.click('Edit')
+      check('the Edit menu commits the picker and clears the previous workspace search',
+        await settled(() => shown().includes('first topic') && !shown().includes('same folder')
+          && !shown().includes('Enter view') && !app.calls.includes('resumeTo:compact-a')), shown())
+    }
   } finally { app.close() }
 }
 

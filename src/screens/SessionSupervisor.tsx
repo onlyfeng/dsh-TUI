@@ -198,13 +198,6 @@ export function SessionSupervisor({
     setFilterFocused(false)
     activateList()
   }
-  const enterWorkspace = (entry: RailEntry): void => {
-    selectEntry(entry)
-    if (compact) {
-      setQuery('')
-      focusList()
-    }
-  }
   const cancelPicker = (): void => {
     const index = railEntries.findIndex(entry => entry.id === selected?.id)
     railRef.current = Math.max(0, index)
@@ -406,7 +399,7 @@ export function SessionSupervisor({
     }
     if (key.rightArrow) {
       const entry = railEntries[railRef.current]
-      if (compactRail && entry !== undefined) enterWorkspace(entry)
+      if (compactRail && entry !== undefined) selectEntry(entry)
       else activateList()
       return
     }
@@ -429,7 +422,7 @@ export function SessionSupervisor({
     // to an invisible session or edit a hidden query.
     if (compactRail) {
       const entry = railEntries[railRef.current]
-      if (isPlainReturn(key) && entry !== undefined) enterWorkspace(entry)
+      if (isPlainReturn(key) && entry !== undefined) selectEntry(entry)
       if (isMod(key) && input === 'l') void reload()
       return
     }
@@ -720,7 +713,7 @@ export function SessionSupervisor({
                     setFilterFocused(false)
                     railRef.current = absolute
                     setRailFocus(absolute)
-                    enterWorkspace(entry)
+                    selectEntry(entry)
                   }}
                   onMenu={(event: ContextMenuEvent): void => {
                     event.stopImmediatePropagation()

@@ -637,7 +637,10 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
   }, [archiveSessions, channel, holderOf, liveStateOf, reload, report])
 
   const selectEntry = useCallback((entry: RailEntry): void => {
-    setActivePane('rail')
+    // Row clicks, keyboard confirmation and the Edit menu action all commit
+    // the compact picker. Only a wide rail stays visible for a live preview.
+    setActivePane(railVisible ? 'rail' : 'list')
+    if (!railVisible) setQuery('')
     setSelectedPath(entry.from === 'registry' ? entry.path : undefined)
     setSelectedUnregisteredId(entry.from === 'unregistered' ? entry.id : undefined)
     setSelectionManual(true)
@@ -647,7 +650,7 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
       initialFocusPending.current = true
       setFocusSessionIdState(mostRecentIn(entry.path))
     }
-  }, [selected, mostRecentIn])
+  }, [selected, mostRecentIn, railVisible])
 
   /**
    * Mount a session, refusing one another terminal holds.
