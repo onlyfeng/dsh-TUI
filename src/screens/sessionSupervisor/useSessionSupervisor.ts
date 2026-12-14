@@ -317,6 +317,10 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
   const [activePane, renderPane] = useState<'rail' | 'list'>('list')
   // A terminal can send Left, Down and Enter in a single input frame.
   const paneRef = useRef(activePane)
+  // Several keys can arrive in one frame. A new list has no safe Enter
+  // target until React commits it, even if both panes changed in that frame.
+  const listPending = useRef(false)
+  React.useLayoutEffect(() => { listPending.current = false })
   const previewId = useRef<string | undefined>(undefined)
   const setActivePane = useCallback((pane: 'rail' | 'list'): void => {
     paneRef.current = pane
@@ -483,34 +487,20 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     const next = here ?? railEntries[0]!
     setSelectedPath(next.from === 'registry' ? next.path : undefined)
     setSelectedUnregisteredId(next.from === 'unregistered' ? next.id : undefined)
-    // The cursor travels with an automatic selection. It starts at 0, so
-    // leaving it there while the selection lands elsewhere paints two green
-    // rows — `❯` on the first record and the marker on the selected one — until
-    // some input moves it. The two are one position on this screen, and the
-    // very first frame has to render that way. A pick the user made by hand is
-    // left alone (it already moved the cursor itself).
-    setRailFocus(current => {
-      const index = railEntries.findIndex(entry => entry.id === next.id)
-      return index < 0 || current === index ? current : index
-    })
   }, [railEntries, selectedPath, selectedUnregisteredId, selectionManual, channel.cwd])
 
-  // The cursor indexes the entry list directly (there is no `+` row in front of
-  // it), so a shrinking ledger has to pull it back inside or the last row would
-  // highlight nothing.
-  React.useEffect(() => {
-    setRailFocus(current => Math.min(current, Math.max(0, railEntries.length - 1)))
-  }, [railEntries.length])
-
-  // A reload may reorder rows or reselect the committed workspace. The
-  // compact picker's preview has a separate identity until confirmation.
+  // Keep one cursor owner across asynchronous registry and catalog updates.
+  // A compact preview wins until confirmed, cancelled, removed or widened.
   React.useLayoutEffect(() => {
-    if (columns >= RAIL_MIN_TOTAL_COLUMNS) previewId.current = undefined
-    if (previewId.current === undefined) return
-    const index = railEntries.findIndex(entry => entry.id === previewId.current)
-    if (index < 0) previewId.current = undefined
-    else setRailFocus(index)
-  }, [railEntries, columns])
+    const preview = columns < RAIL_MIN_TOTAL_COLUMNS ? previewId.current : undefined
+    const index = preview === undefined ? -1 : railEntries.findIndex(entry => entry.id === preview)
+    if (index >= 0) {
+      setRailFocus(index)
+      return
+    }
+    previewId.current = undefined
+    setRailFocus(Math.max(0, railEntries.findIndex(entry => entry.id === selected?.id)))
+  }, [railEntries, columns, selected?.id])
 
   /**
    * Sessions whose recorded cwd is the selected workspace, minus the search
@@ -568,8 +558,9 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
 
   /** Enter the workspace column. */
   const activateRail = useCallback((): void => {
+    if (columns < RAIL_MIN_TOTAL_COLUMNS) previewId.current = railEntries[railRef.current]?.id
     setActivePane('rail')
-  }, [])
+  }, [columns, railEntries, setActivePane])
 
   const railWidth = columns >= RAIL_MIN_TOTAL_COLUMNS
     ? Math.min(RAIL_WIDTH_MAX, Math.max(RAIL_WIDTH_MIN, Math.floor(columns * 0.3)))
@@ -658,11 +649,12 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     // Row clicks, keyboard confirmation and the Edit menu action all commit
     // the compact picker. Only a wide rail stays visible for a live preview.
     setActivePane(railVisible ? 'rail' : 'list')
-    if (!railVisible) setQuery('')
     setSelectedPath(entry.from === 'registry' ? entry.path : undefined)
     setSelectedUnregisteredId(entry.from === 'unregistered' ? entry.id : undefined)
     setSelectionManual(true)
     if (selected === undefined || !samePath(selected.path, entry.path)) {
+      listPending.current = true
+      if (!railVisible) setQuery('')
       // One selection belongs to the current workspace, without a per-workspace
       // memory. A cold group's default follows incoming rows until list movement.
       initialFocusPending.current = true
@@ -839,6 +831,7 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     setFocusSessionId,
     activePane,
     paneRef,
+    listPending,
     pins,
     menu,
     setMenu,

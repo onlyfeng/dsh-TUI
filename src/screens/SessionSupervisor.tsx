@@ -128,6 +128,7 @@ export function SessionSupervisor({
     setFocusSessionId,
     activePane,
     paneRef,
+    listPending,
     pins,
     menu,
     setMenu,
@@ -421,6 +422,11 @@ export function SessionSupervisor({
       else moveRail(key.pageDown ? 1 : -1)
       return
     }
+    if (isMod(key) && input === 'n') {
+      const entry = railEntries[railRef.current]
+      if (entry !== undefined) newSessionIn(entry)
+      return
+    }
     // The picker covers the filter and session actions. Don't send keystrokes
     // to an invisible session or edit a hidden query.
     if (inPicker) {
@@ -440,11 +446,6 @@ export function SessionSupervisor({
     if (key.backspace || key.delete) {
       setFilterFocused(true)
       setQuery(text => text.slice(0, -1))
-      return
-    }
-    if (isMod(key) && input === 'n') {
-      const entry = railEntries[railRef.current]
-      if (entry !== undefined) newSessionIn(entry)
       return
     }
     if (isMod(key) && input === 'l') {
@@ -476,7 +477,7 @@ export function SessionSupervisor({
       // Row 0 of the list is the new-session card, so it starts a session
       // instead of opening one.
       if (!inRail) {
-        if (activePane === 'rail') return // Wait for the chosen list to paint.
+        if (activePane === 'rail' || listPending.current) return // Wait for the chosen list to paint.
         if (sessionIndex === 0) {
           if (selected !== undefined) newSessionIn(selected)
           return

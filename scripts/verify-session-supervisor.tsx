@@ -2645,7 +2645,9 @@ for (const inline of [false, true]) {
     app.write('\x1b[D')
     check('the picker covers the list and combines equivalent paths', await settled(() =>
       !shown().includes('first topic') && app.lines().some(line => /beta\s+2/u.test(line))), shown())
-    app.write('\x1b[B')
+    app.write('\x1b[C')
+    check('confirming the same workspace keeps its query', await settled(() => shown().includes('/ first') && shown().includes('first topic')), shown())
+    app.write('\x1b[D\x1b[B')
     check('down previews the second workspace', await settled(() => app.lines().some(line => line.includes('❯') && line.includes('beta'))), shown())
     app.write('\x1b')
     check('Esc preserves the previous list and search', await settled(() => shown().includes('/ first') && shown().includes('first topic')), shown())
@@ -2691,7 +2693,10 @@ for (const inline of [false, true]) {
       await settled(() => shown().includes('/second/demo') && shown().includes('Enter view')), shown())
     target.plan = { defer: gate.promise, sessions: [b, a] }
     const previous = target.landed
+    const previousProgress = target.onPartial
     app.write('\u000c')
+    check('the refreshed listing waits while the preview is open',
+      await settled(() => target.onPartial !== previousProgress && target.landed === previous))
     gate.resolve()
     await settled(() => target.landed > previous)
     check('the preview follows its workspace across a delayed listing',
@@ -2702,8 +2707,9 @@ for (const inline of [false, true]) {
     await settled(() => !shown().includes('Edit'))
     app.write('\r')
     check('confirming the reloaded preview opens the intended list', await settled(() => shown().includes('second job')), shown())
-    app.write('\x1b[D\x1b[B\r')
-    check('batched Left Down Enter changes workspace without resuming the prior row',
+    // Two raw CR bytes coalesce into a paste. CSI-u encodes distinct keys.
+    app.write('\x1b[D\x1b[B\x1b[13u\x1b[13u')
+    check('batched Left Down Enter Enter changes workspace without resuming the prior row',
       await settled(() => shown().includes('first job')) && !app.calls.some(c => c.startsWith('resumeTo:')), shown())
   } finally { gate.resolve(); app.close() }
 }
