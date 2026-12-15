@@ -5,6 +5,7 @@ import { WORKING_GATE_NOTICES, type CommandCompletionNode } from '../../commands
 import type { ModelSelectionRef } from './model-selection.js'
 import { nearestLowerEffort, readEffortPref, resolveEffortDefault, writeEffortPref, STANDARD_EFFORT_LADDER } from '../../effortPrefs.js'
 import { snapshotLiveSessionEvents } from '../compat/liveSession.js'
+import { modelDisplayName } from '../model-display-name.js'
 import { getLang, t, tOr, type I18nKey, type Lang } from '../../i18n.js'
 import { migratePresetPref, writePresetPref } from '../../presetPrefs.js'
 import { noticePresetDeprecationNow, presetDeprecation, presetDeprecationMessage } from '../../preset-deprecation.js'
@@ -59,7 +60,7 @@ export function createModelActions(
   let effortOperation = 0
   let presetOperation = 0
   const effortWarm = { tried: false }
-  const modelNodeCache = { nodes: undefined as readonly CommandCompletionNode[] | undefined, load: undefined as Promise<void> | undefined, generation: 0, lang: undefined as Lang | undefined }
+  const modelNodeCache = { nodes: undefined as readonly CommandCompletionNode[] | undefined, load: undefined as Promise<void> | undefined, generation: 0 }
   const presetOptionCache = { lang: undefined as Lang | undefined, list: undefined as readonly PresetOption[] | undefined, load: undefined as Promise<void> | undefined }
 
   type EffortResult = { efforts: ReadonlyArray<{ id: string; name: string; description?: string }>; defaultEffort: string | undefined }
@@ -295,28 +296,14 @@ export function createModelActions(
       }
     }).catch(() => undefined)
   }
-  /** Display text of a host model badge, localized for the active UI language
-   * (English fallback). Read structurally: older validated host lines have no
-   * `badge` field on LlmModelInfo; absent or malformed text adds no suffix. */
-  const modelBadgeText = (model: LlmModelInfo): string | undefined => {
-    const raw = (model as LlmModelInfo & { badge?: { text?: unknown } }).badge?.text
-    let selected: unknown
-    if (typeof raw === 'string') selected = raw
-    else if (raw !== null && typeof raw === 'object') {
-      const translations = raw as Record<string, unknown>
-      const localized = translations[getLang()]
-      selected = typeof localized === 'string' ? localized : translations.en
-    }
-    if (typeof selected !== 'string') return undefined
-    const text = selected.trim()
-    return text === '' ? undefined : text
-  }
   const listModels = (): Promise<readonly LlmModelInfo[]> => {
     if (llmRuntime === undefined) return Promise.resolve([])
     return Promise.all(llmRuntime.listProviders().map(provider => llmRuntime.listModels(provider.id).catch(() => []))).then(lists => lists.flat().map(model => {
-      // Host badges are display-only; keep route IDs and the shared catalog intact.
-      const badge = modelBadgeText(model)
-      return badge === undefined ? model : { ...model, name: `${model.name} ${badge}` }
+      // Pickers can outlive a language change. Keep the original name and
+      // localize at display time without fetching the catalog again.
+      if (!('badge' in model) || !model.badge) return model
+      const { name, badge } = model
+      return { ...model, get name() { return modelDisplayName(name, badge) } }
     }))
   }
   const listProviders = () => Promise.resolve(llmRuntime === undefined ? [] : llmRuntime.listProviders().map(info => ({ ...info })))
@@ -324,22 +311,20 @@ export function createModelActions(
     modelNodeCache.generation += 1
     modelNodeCache.nodes = undefined
     modelNodeCache.load = undefined
-    modelNodeCache.lang = undefined
   }
   const warmModelNodes = (): void => {
-    const lang = getLang()
-    if (modelNodeCache.lang !== undefined && modelNodeCache.lang !== lang) dropModelNodeCache()
     if (modelNodeCache.load !== undefined) return
-    modelNodeCache.lang = lang
     const generation = modelNodeCache.generation
     modelNodeCache.load = listModels().then(list => {
       if (!owner.current() || generation !== modelNodeCache.generation) return
-      if (modelNodeCache.lang !== getLang()) { dropModelNodeCache(); return }
-      modelNodeCache.nodes = list.map(model => ({ name: `${model.provider}/${model.id}`, description: model.name, ...(state.provider === model.provider && state.model === model.id ? { tag: 'current' } : {}) }))
+      modelNodeCache.nodes = list.map(model => ({
+        name: `${model.provider}/${model.id}`,
+        get description() { return model.name },
+        ...(state.provider === model.provider && state.model === model.id ? { tag: 'current' } : {}),
+      }))
       state.emit()
     }).catch(() => {
       if (!owner.current() || generation !== modelNodeCache.generation) return
-      if (modelNodeCache.lang !== getLang()) { dropModelNodeCache(); return }
       modelNodeCache.nodes = []
     })
   }
@@ -434,5 +419,5 @@ export function createModelActions(
     if (!writePresetPref(target.id)) { notifyResult(t('preset-switched-pref-failed', { id: target.id }), { color: 'warning' }); return true }
     notifyResult(t('preset-switched-saved', { id: target.id }), { color: 'success' }); return true
   }
-  return { selection, applyPreferredEffort, refreshEffortLevels, listEfforts, setEffort, setDefaultEffort, warmEffortLevels, listModels, listProviders, dropModelNodeCache, warmModelNodes, modelNodes: () => modelNodeCache.lang === getLang() ? modelNodeCache.nodes ?? [] : [], warmPresetOptions, presetOptions: () => presetOptionCache.list ?? [], listPresets, switchPreset }
+  return { selection, applyPreferredEffort, refreshEffortLevels, listEfforts, setEffort, setDefaultEffort, warmEffortLevels, listModels, listProviders, dropModelNodeCache, warmModelNodes, modelNodes: () => modelNodeCache.nodes ?? [], warmPresetOptions, presetOptions: () => presetOptionCache.list ?? [], listPresets, switchPreset }
 }

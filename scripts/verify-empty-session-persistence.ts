@@ -467,6 +467,7 @@ async function verify(compression: 'zstd' | 'none'): Promise<SessionId> {
       }
       for (const [index, fact] of factEvents.entries()) {
         const switched = await fresh(`policy-fact-${index}`)
+        abandonedIds.add(switched.agent.session.id)
         appendFact(switched.agent.session, fact)
         await ctx.sessions.flush(switched.agent.session)
         await sleep(250) // 固定窗:探针 — beyond JSONL's 200ms live drain timer.
@@ -1098,6 +1099,7 @@ async function verifyCutPolicyReplay(): Promise<void> {
       [...policyTypes, ...policyTypes, 'team/mode'],
       '(B) only replayable policy facts replay into the unseeded fork child — preset and retired subagent policy stay out',
     )
+    assert.ok(factChild.agent.session.snapshotEvents().some(event => event.type === 'team/mode' && event.data.enabled === true), '(B) the fork preserves the enabled team mode')
     assert.equal(runningPresetOf(factChild.agent.session), undefined, '(B) a rosterless unseeded child does not inherit a bogus preset event')
     console.log('PASS CR-1 /fork: team mode replays while preset and legacy subagent policy stay out of unseeded replay')
 
@@ -1199,6 +1201,7 @@ async function verifyCutPolicyReplay(): Promise<void> {
         assert.equal(await rewindChannel.rewindToNode(String(rewound.agent.session.id), rows[0]!.seq!, 'rewind'), 'first prompt')
       } finally { retryGate.restore() }
       const treeChild = ctx.agents.get(SessionId(rewindChannel.agentId))!.session
+      assert.ok(treeChild.snapshotEvents().some(event => event.type === 'team/mode' && event.data.enabled === true), '(D) /tree preserves team mode from recorded history')
       checkOwnership(child.session, false) // Abandoning the previous rewind did not publish it.
       checkOwnership(treeChild, false)
       assert.equal(existsSync(artifact(treeChild)), false)
@@ -1351,14 +1354,15 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
     const mounted = new Map<object, string>()
     const roster = {
       defaultId: 'standard',
-      list: async () => [{ id: 'standard', trust: 'system' as const }],
+      list: async () => ['standard', 'alternate'].map(id => ({ id, trust: 'system' as const })),
       resolve: async (id?: string) => {
         if (id === undefined || id === 'standard') return { id: 'standard', trust: 'system' as const }
+        if (id === 'alternate') return { id, trust: 'system' as const }
         throw new Error(`Unknown preset: ${id}`)
       },
       mount: async (agentCtx: Context, id?: string) => {
         const resolved = id ?? 'standard'
-        if (resolved !== 'standard') throw new Error(`Unknown preset: ${resolved}`)
+        if (resolved !== 'standard' && resolved !== 'alternate') throw new Error(`Unknown preset: ${resolved}`)
         mounted.set(agentCtx, resolved)
         return { id: resolved, trust: 'system' as const }
       },
@@ -1417,6 +1421,8 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
     })
     handles.push(unavailableSource)
     appendPreset(unavailableSource.agent.session, 'minimal')
+    assert.equal(toolOffered(ctx.tools, 'ask_user_question', unavailableSource.agent), false, 'the source mask hides ask_user_question')
+    assert.equal(toolOffered(ctx.tools, 'create_worktree', unavailableSource.agent), false, 'the source mask hides create_worktree')
     const hostChild = await forkOnce(unavailableSource.agent.session)
     assert.equal(hostChild.session.header.agentPreset, undefined, 'unavailable preset degrades to host composition')
     assert.equal(mounted.get(hostChild.ctx), undefined)
@@ -1440,14 +1446,16 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
     }, { surfaceOp: 'append' })
     rewindSource.agent.session.append('step/end', { turn: 1, step: 1 })
     rewindSource.agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    // Rewind inherits the live preset, even if it was selected after the cut.
+    appendPreset(rewindSource.agent.session, 'alternate')
     const presetChannel = createChannel(ctx, rewindSource.agent, { handle: rewindSource, cwd: presetRoot, provider: 'scripted', model: 'scripted', activity: false })
     try {
       const userRows = presetChannel.rows.filter(row => row.kind === 'user' && row.label === undefined)
       assert.equal(await presetChannel.rewindTo(userRows[0]!), 'first prompt')
       const rewoundChild = ctx.agents.get(SessionId(presetChannel.agentId))!
-      assert.equal(rewoundChild.session.header.agentPreset, 'standard')
-      assert.equal(mounted.get(rewoundChild.ctx), 'standard')
-      assert.equal(runningPresetOf(rewoundChild.session), 'standard')
+      assert.equal(rewoundChild.session.header.agentPreset, 'alternate')
+      assert.equal(mounted.get(rewoundChild.ctx), 'alternate')
+      assert.equal(runningPresetOf(rewoundChild.session), 'alternate')
       assert.equal(rewoundChild.session.snapshotEvents().some(event => event.type === 'agent-preset/selected'), false)
       assert.equal(presetChannel.rows.some(row => row.kind === 'notice'), false, 'rewound child emits no spurious preset-switch notice')
     } finally { presetChannel.releaseContributions() }

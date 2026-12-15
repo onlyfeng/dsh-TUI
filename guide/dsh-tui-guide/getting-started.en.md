@@ -52,7 +52,8 @@ do this" path. A normal profile launch reads the environment variable directly w
 ## Install
 
 `dsh-tui@0.21.3` supports DSH `0.3.0-rc.2`. If you keep the npm release `dsh-tui@0.21.2`,
-use `@deepseek-ai/dsh@0.3.0-rc.1` in the install command below. This is its highest supported engine version.
+pin both `@deepseek-harness-tui/dsh-tui@0.21.2` and its highest supported engine version,
+`@deepseek-ai/dsh@0.3.0-rc.1`, in the commands below. Keep the TUI version pinned when adding it to the profile manually.
 If Node.js meets `>=24.9.0` but falls outside the primary range, use
 `@deepseek-ai/dsh@0.2.2-rc.5`.
 

@@ -189,7 +189,7 @@ for (const alias of ['version', '--version', '-v']) {
     const r = run(['update', alias], { DSH_HOME: home })
     check(
       `update ${alias} 无 dsh/profile 时打印用法并退出 0`,
-      r.status === 0 && r.stdout.includes('用法') && r.stdout.includes('--help') && r.stderr === '',
+      r.status === 0 && r.stdout.includes('用法') && r.stdout.includes('update [help|--help|-h]') && r.stderr === '',
       `status=${r.status} stderr=${r.stderr}`,
     )
     check(`update ${alias} 不创建 DSH_HOME`, !existsSync(home))
@@ -199,7 +199,7 @@ for (const alias of ['version', '--version', '-v']) {
     'update --help 英文输出（DSH_TUI_LANG=en）',
     enHelp.status === 0
       && enHelp.stdout.includes('Usage')
-      && enHelp.stdout.includes('--help')
+      && enHelp.stdout.includes('update [help|--help|-h]')
       && !/[\u4e00-\u9fff]/.test(enHelp.stdout),
     enHelp.stdout,
   )
@@ -212,7 +212,7 @@ for (const alias of ['version', '--version', '-v']) {
   const marker = join(tmp, 'update-help-called')
   writeFileSync(
     join(helpPkg, 'lib', 'types', 'update.js'),
-    `import { writeFileSync } from 'node:fs'\nexport async function cliUpdate() { writeFileSync(${JSON.stringify(marker)}, 'called'); return 42 }\n`,
+    `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(marker)}, 'imported')\nexport async function cliUpdate() { return 42 }\n`,
   )
   const helpStub = join(tmp, 'update-help-stub')
   mkdirSync(helpStub, { recursive: true })

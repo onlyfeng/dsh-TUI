@@ -87,7 +87,14 @@ dsh-tui   # 或短别名 dst
 | `dsh-tui update` · `doctor` · `safe` | 一键对齐版本 · 环境体检 · 只读诊断与救援 profile |
 | `dsh-tui migrate [agent]` | 只读导入 Claude Code / Codex / OMP / zcode / Grok Build 对话 |
 | `/model` `/kernel` `/resume` `/team` `/settings` | 模型与推理强度 · 切内核 · 统一会话管理 · Agent Teams · 设置 |
+| `/copy` · `/copy N` | 复制最近一条助手回复，或从最近一条起倒数第 N 条，默认 1 |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | 侧栏面板 · 展开详情 · 项目历史搜索 · 时间回溯 · 全部快捷键 |
+
+在线 ZIP 安装器会检查 Node 版本，并让 npm 校验实际安装包的引擎要求。在 Windows 上，如果全局命令目录里有 `node.exe`，安装器也会检查它的版本。
+
+npm 版和便携版运行 `dsh-tui update --help` 时只显示帮助，不初始化运行环境或删除备份。参数无效时返回退出码 2。
+
+切换界面语言时，`/model` 会更新 DSH 的模型标记，无需重新加载路由列表。标记以单行显示，缺少当前语言的译文时回退到英文。
 
 完整命令、Mermaid / LaTeX / Kitty 与 Sixel 图像渲染（无图形协议时对话缩略图自动回退为彩色半块字符）、通知与鼠标交互见 [交互与命令](docs/interaction.md) · [使用说明](docs/user-guide.md)。
 

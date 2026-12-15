@@ -331,6 +331,14 @@ await assert.rejects(
 checks += 1
 
 // Top-level `ignorable: true` (the real SessionEvent shape) allows skipping.
+const teamModeReport = await runChannelReplay({
+  sessionEvents: [{ type: 'team/mode', seq: 1, time: 1, data: { enabled: true } }],
+  sessionMeta: { channelId: 'rewound-team' },
+  features: ['session-state'],
+})
+assert.equal(teamModeReport.ok, true, 'team policy from an unseeded child must replay without an ignorable flag')
+checks += 1
+
 const ignorableReport = await runChannelReplay({
   sessionEvents: [
     { type: 'totally/unknown-but-ignorable', seq: 1, time: 1, ignorable: true, data: {} },

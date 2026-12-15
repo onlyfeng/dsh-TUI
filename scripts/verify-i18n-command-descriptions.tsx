@@ -136,7 +136,7 @@ console.log('HelpMenu 随 /lang 切换:')
 console.log('copy 浮窗提示 /copy N 用法:')
 
 {
-  const COLS = 80
+  const COLS = 64
   const ROWS = 8
   const { term, stdout } = makeTerm(COLS, ROWS)
   const copy = LOCAL_COMMANDS.filter(c => c.name === 'copy')
@@ -147,10 +147,12 @@ console.log('copy 浮窗提示 /copy N 用法:')
   await settle(() => screenText(term, ROWS).includes('copy'))
   setLang('zh')
   app.rerender(React.createElement(CommandSuggestions, { commands: copy, selectedIndex: 0, columns: COLS }))
-  assert(await settled(() => screenText(term, ROWS).includes('/copy N')), 'zh：浮窗 copy 描述提示 /copy N 用法')
+  assert(await settled(() => viewportLines(term, ROWS).some(row => row.includes('/copy N') && row.includes('默认 1'))),
+    'zh：64 列浮窗提示 /copy N 用法和默认值')
   setLang('en')
   app.rerender(React.createElement(CommandSuggestions, { commands: copy, selectedIndex: 0, columns: COLS }))
-  assert(await settled(() => screenText(term, ROWS).includes('/copy N')), 'en：浮窗 copy 描述提示 /copy N 用法')
+  assert(await settled(() => viewportLines(term, ROWS).some(row => row.includes('/copy N') && row.includes('default 1'))),
+    'en：64 列浮窗切换到英文后提示 /copy N 用法和默认值')
   setLang('zh')
   app.unmount()
   await writeParsed(term, '')
