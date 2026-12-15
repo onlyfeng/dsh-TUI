@@ -36,7 +36,7 @@ const [
   { ApprovalStore },
   { setLang, t },
   { Terminal },
-  { settle, settled, viewportLines, writeParsed },
+  { settle, settled, sleep, viewportLines, writeParsed },
 ] = await Promise.all([
   import('node:stream'),
   import('react'),
@@ -259,6 +259,7 @@ for (const [lang, count] of [['zh', '倒数第 N 条'], ['en', 'Nth latest']] as
   setLang(lang)
   stdin.write('/copy nope')
   const typed = await settled(() => viewportLines(term, 28).some(line => line.includes('/copy nope')))
+  await sleep(90) // 固定窗:墙钟 PromptInput coalesces Enter events within 80 ms.
   stdin.write('\r')
   const visible = await settled(() => channel.notifications.at(-1)?.text === t('copy-usage')
     && viewportLines(term, 28).some(line => line.includes('/copy [N]') && line.includes(count) && line.includes('/copy 2')))
