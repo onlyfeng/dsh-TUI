@@ -991,11 +991,11 @@ export function Chat({
   /** Switch + record: every successful switch feeds the /model recents group
    *  (picker Enter/click, `/model provider/id`, the wizard's live switch,
    *  and /reload's applied model all ride this one path). */
-  const switchModelRecorded = (provider: string, id: string, name?: string): Promise<boolean> => {
-    if (name !== undefined) channel.notify(t('model-switching', { name }))
+  const switchModelRecorded = (provider: string, id: string, model?: LlmModelInfo): Promise<boolean> => {
+    if (model) channel.notify(t('model-switching', { name: modelNameFor(model, getLang()) }))
     return channel.switchModel(provider, id).then((ok) => {
       if (!ok) return ok
-      if (name !== undefined) channel.notify(t('model-switched', { name }))
+      if (model) channel.notify(t('model-switched', { name: modelNameFor(model, getLang()) }))
       if (modelProviderTabs) setModelRecents(recordModelUse({ provider, id }, undefined, recentsBackend))
       return ok
     })
@@ -1075,7 +1075,7 @@ export function Chat({
     onCancel: () => dispatchOverlay({ type: 'close-if', kind: 'model' }),
     onPick: (model, effort) => {
       dispatchOverlay({ type: 'close-if', kind: 'model' })
-      void switchModelRecorded(model.provider, model.id, modelNameFor(model, getLang())).then(ok => {
+      void switchModelRecorded(model.provider, model.id, model).then(ok => {
         // Validate/apply on the adopted route; a refused switch leaves both
         // the live effort and its persisted preference untouched.
         if (ok && effort !== undefined) return channel.setEffort(effort)
@@ -3777,7 +3777,7 @@ export function Chat({
               channel.notify(t('model-unknown', { spec }), { color: 'error', timeoutMs: 8000 })
               return
             }
-            void switchModelRecorded(provider, id, modelNameFor(model, getLang()))
+            void switchModelRecorded(provider, id, model)
           })
           return true
         }
