@@ -29,6 +29,7 @@ import { execFileNoThrow } from '../utils/execFileNoThrow.js'
 import type { LlmModelInfo, LlmProviderInfo } from '../adapter/ports/channel-view.js'
 import { cleanBlockLines, cleanCommandReport, cleanRenderText, cleanScalarText } from '../dsh-adapter/sanitize.js'
 import { readModelRecents, recordModelUse, type ModelRecentsRef } from '../modelRecents.js'
+import { modelNameFor } from '../modelGroups.js'
 import { WORKING_GATE_NOTICES } from '../commands.js'
 import { presetDeprecationMessage, takePresetDeprecationNotices } from '../preset-deprecation.js'
 import type { ChannelUi as Channel } from '../adapter/channel/ui-policy.js'
@@ -1074,7 +1075,7 @@ export function Chat({
     onCancel: () => dispatchOverlay({ type: 'close-if', kind: 'model' }),
     onPick: (model, effort) => {
       dispatchOverlay({ type: 'close-if', kind: 'model' })
-      void switchModelRecorded(model.provider, model.id, model.name).then(ok => {
+      void switchModelRecorded(model.provider, model.id, modelNameFor(model, getLang())).then(ok => {
         // Validate/apply on the adopted route; a refused switch leaves both
         // the live effort and its persisted preference untouched.
         if (ok && effort !== undefined) return channel.setEffort(effort)
@@ -3776,7 +3777,7 @@ export function Chat({
               channel.notify(t('model-unknown', { spec }), { color: 'error', timeoutMs: 8000 })
               return
             }
-            void switchModelRecorded(provider, id, model.name)
+            void switchModelRecorded(provider, id, modelNameFor(model, getLang()))
           })
           return true
         }

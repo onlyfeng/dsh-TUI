@@ -46,7 +46,8 @@ $env:DEEPSEEK_API_KEY = 'your-key'
 
 `dsh-tui@0.21.3` 支持 DSH `0.3.0-rc.2`。若继续使用 npm 发布的 `dsh-tui@0.21.2`，
 请在下面的安装命令中同时指定 `@deepseek-harness-tui/dsh-tui@0.21.2` 和该版支持的最高引擎版本
-`@deepseek-ai/dsh@0.3.0-rc.1`。手动添加 profile 时也要指定 TUI 版本。
+`@deepseek-ai/dsh@0.3.0-rc.1`。手动添加 profile 时请运行
+`dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.2`，跳过会安装最新版的 `sh install.sh`。
 若 Node.js 满足 `>=24.9.0` 却不满足主验证线要求，可选 `@deepseek-ai/dsh@0.2.2-rc.5`。
 
 最快路径（全局安装后自带 `dsh-tui` 直达命令）：

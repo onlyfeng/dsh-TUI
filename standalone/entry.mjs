@@ -34,24 +34,41 @@ if (typeof Intl !== 'undefined') {
   }
 }
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { x as extractTar } from 'tar'
 
 const cliCommand = process.argv[2]
+// The bundled launcher cannot load the profile or npm entry on read-only paths.
+function updateLanguage() {
+  const explicit = process.env.DSH_TUI_LANG
+  if (explicit === 'en' || explicit === 'zh') return explicit
+  try {
+    const home = homedir() || process.env.USERPROFILE || process.env.HOME || ''
+    const saved = JSON.parse(readFileSync(join(home, '.dsh-tui', 'lang.json'), 'utf8'))?.lang
+    if (saved === 'en' || saved === 'zh') return saved
+  } catch { /* No saved preference. */ }
+  const locale = (process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '').split('.')[0]
+  return !locale || /^zh/i.test(locale) ? 'zh' : 'en'
+}
+
 // The portable bundle must handle these before extracting its runtime. Keep
 // argument precedence in sync with bin/dsh-tui.js (verify-launcher.mjs).
 if (cliCommand === 'update' && process.argv.length > 3) {
   const args = process.argv.slice(3)
   const separator = args.indexOf('--')
   const options = separator < 0 ? args : args.slice(0, separator)
-  if (options.some(arg => arg === 'help' || arg === '--help' || arg === '-h')) {
-    await new Promise(resolve => process.stdout.write('Usage / 用法：dsh-tui update [help|--help|-h]\n', resolve))
-    process.exit(0)
-  }
-  await new Promise(resolve => process.stderr.write('Invalid argument / 参数无效。dsh-tui update --help\n', resolve))
-  process.exit(2)
+  const help = options.some(arg => arg === 'help' || arg === '--help' || arg === '-h')
+  const zh = updateLanguage() === 'zh'
+  const message = help
+    ? `${zh ? '用法：' : 'Usage: '}dsh-tui update [help|--help|-h]`
+    : (zh ? '参数无效。请运行 dsh-tui update --help' : 'Invalid argument. Run dsh-tui update --help')
+  const stream = help ? process.stdout : process.stderr
+  stream.once('error', () => process.exit(help ? 1 : 2))
+  const error = await new Promise(resolve => stream.write(message + '\n', resolve))
+  process.exit(help ? (error ? 1 : 0) : 2)
 }
 const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
 if (cliCommand === 'update' && updateHint) {
@@ -66,7 +83,6 @@ const {
   existsSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
   readlinkSync,
   rmSync,
   symlinkSync,

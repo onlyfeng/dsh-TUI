@@ -264,6 +264,22 @@ check('invalid /copy argument toast hints the /copy N usage', () => {
   if (submitCalls !== 0) throw new Error(`expected submitCalls === 0, got ${submitCalls}`)
 })
 
+// The prompt shows only one line of the toast. Check the actual narrow viewport.
+setLang('en')
+stdout.columns = 40
+stdout.emit('resize')
+const narrow = new Terminal({ cols: 40, rows: 28, scrollback: 0, allowProposedApi: true })
+const firstFrame = stdout.frames.length
+stdin.write('/copy nope\r')
+await settle(() => channel.notifications.at(-1)?.text === t('copy-usage'))
+await writeParsed(narrow, stdout.frames.slice(firstFrame).join(''))
+check('the 40-column English usage toast shows the example', () => {
+  if (!viewportLines(narrow, 28).some(line => line.includes('/copy [N]') && line.includes('/copy 2'))) {
+    throw new Error('copy syntax or example clipped')
+  }
+})
+narrow.dispose()
+
 // --- 4. Late notify after ChannelUi lifetime ended must not reject unhandled ---
 notifyLifetimeEnded = true
 stdin.write('/copy\r')

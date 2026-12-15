@@ -31,6 +31,7 @@ dsh-tui
 - `dsh --profile dsh-tui`: manual launch, equivalent to `dsh-tui` (`/update` only works this way).
 - The `deepseek-official` route needs `DEEPSEEK_API_KEY`; on DSH 0.2.0-rc.1+ the standard profile can use the separate `deepseek-account` browser-authorization route. Other supported subscriptions use built-in OAuth sign-in. Run `/doctor` to check the environment.
 - Primary verified dsh engine version: `0.3.0-rc.2` (npm `latest` / `next` tags; needs Node.js `^24.22.3 || >=26.13.1`; `0.2.2-rc.5` stays supported). See `ADAPTER.md` for compatibility lines; versions outside that list show a drift note and the command to align on the logo page.
+- For Node.js `>=24.9.0` outside the primary range, install a compatible pair with `npm install -g @deepseek-ai/dsh@0.2.2-rc.5 @deepseek-harness-tui/dsh-tui@0.21.3`.
 - If the logo page shows a ⚠ version-drift warning, align the dsh engine:
   `npm i -g @deepseek-ai/dsh@<版本>`
 

@@ -751,6 +751,10 @@ jobs:
       - name: Safe-mode launcher gate (cross-platform)
         run: node scripts/verify-safe-mode.mjs
 
+      - name: Launcher and update backup handling (Windows)
+        if: runner.os == 'Windows'
+        run: node scripts/verify-launcher.mjs
+
       # Uses an isolated named NSPasteboard; never overwrites the real clipboard.
       - name: macOS clipboard native JXA regression
         if: runner.os == 'macOS'

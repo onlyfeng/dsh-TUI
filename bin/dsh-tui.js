@@ -606,8 +606,8 @@ const MSG = {
       `  -h, --help             显示本帮助（不修改当前安装）`,
   },
   updateUnknownArg: {
-    en: arg => `[dsh-tui] \`update\` does not accept \`${arg}\`. Run \`dsh-tui update --help\` for usage.`,
-    zh: arg => `[dsh-tui] \`update\` 不接受参数 \`${arg}\`。运行 \`dsh-tui update --help\` 查看用法。`,
+    en: '[dsh-tui] `update` does not accept arguments. Run `dsh-tui update --help` for usage.',
+    zh: '[dsh-tui] `update` 不接受参数。运行 `dsh-tui update --help` 查看用法。',
   },
   helpText: {
     en:
@@ -664,14 +664,13 @@ if (subcommand === 'update' && process.argv.length > 3) {
   const args = process.argv.slice(3)
   const separator = args.indexOf('--')
   const options = separator < 0 ? args : args.slice(0, separator)
-  if (options.some(arg => arg === 'help' || arg === '--help' || arg === '-h')) {
-    await new Promise(resolve => process.stdout.write(msg('updateHelpText') + '\n', resolve))
-    process.exit(0)
-  }
-  // Only echo short option names. Values can contain credentials or terminal controls.
-  const arg = /^--?[a-zA-Z0-9_-]{1,64}$/.test(args[0]) ? args[0] : '…'
-  await new Promise(resolve => process.stderr.write(msg('updateUnknownArg')(arg) + '\n', resolve))
-  process.exit(2)
+  // Never quote the rejected argument. Even a short option may contain a value.
+  const help = options.some(arg => arg === 'help' || arg === '--help' || arg === '-h')
+  const stream = help ? process.stdout : process.stderr
+  const message = msg(help ? 'updateHelpText' : 'updateUnknownArg')
+  stream.once('error', () => process.exit(help ? 1 : 2))
+  const error = await new Promise(resolve => stream.write(message + '\n', resolve))
+  process.exit(help ? (error ? 1 : 0) : 2)
 }
 
 const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()

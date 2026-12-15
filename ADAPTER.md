@@ -303,7 +303,8 @@ schemastery `3.20.0` 等）与 pi-ai（`^1.9.0`）不变。相对 rc.1 的适配
   CUA 行，patch 合成面与 web-app 的对比结果不变；独立入口调用宿主自己的
   `profileBoot.prepareProfile`，迁移由宿主执行。`dsh-official-bundles` 的可见/可选 bundle
   清单随之调整（`cua-mcp` 成为独立 profile bundle，`experimental-auto-review` 归入扩展组），
-  TUI 只按包名透传，不硬编码这些列表。
+  TUI 不复制宿主的完整清单。`/plugin list` 与插件面板按 `TUI_EXPERIMENTAL_BUNDLES`
+  （含 `experimental-auto-review`）筛选宿主提供的可选、非用户安装的实验功能。
 - **`agent-loop.agents` 兼容**：`dsh-agent-loop` 把已废弃的 `agents` 配置从拒绝改为忽略
   （falsy / 空数组静默，非空打一次警告），不再让旧 `cordis.patch.yml` 的 `agents: []` 拦截
   启动。TUI 的 agent-loop 行在 0.2.3-alpha.4 及之后本就输出 `{}`，行为不变，只更新了注释。

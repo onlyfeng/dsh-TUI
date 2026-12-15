@@ -74,7 +74,7 @@ export const LOCAL_COMMANDS: LocalCommand[] = [
   { name: 'tree', description: 'Browse the session family tree (rewind / fork / adopt)' },
   { name: 'fork', description: 'Fork the current session into a resumable copy' },
   { name: 'export', description: 'Save the session as a Markdown file' },
-  { name: 'copy', description: 'Copy reply (/copy N, Nth latest, default 1)' },
+  { name: 'copy', description: '/copy N (default 1) · Nth latest reply' },
   { name: 'btw', description: 'Ask a quick side question without interrupting the conversation' },
   { name: 'trace', description: 'Show the session event trace timeline' },
   { name: 'agentview', description: 'Open the agent view (all sessions)' },

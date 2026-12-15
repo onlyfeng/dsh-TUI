@@ -11,6 +11,7 @@ import { WorkspacePicker } from '../components/WorkspacePicker.js'
 import { getThemeOptions } from '../components/ThemePicker.js'
 import { useTheme } from '../components/design-system/ThemeProvider.js'
 import { t, getLang, LANGS, type Lang } from '../i18n.js'
+import { modelNameFor } from '../modelGroups.js'
 import { isPlainReturn } from '../utils/modifiers.js'
 import { LoadingState } from '../components/design-system/LoadingState.js'
 import {
@@ -911,8 +912,8 @@ export function Onboarding({
         if (model === undefined) return
         void channel.switchModel(model.provider, model.id).then((ok) => {
           setNotice(ok
-            ? t('onboarding-model-switched', { name: model.name })
-            : t('onboarding-model-switch-failed', { name: model.name }), ok ? 'success' : 'error')
+            ? t('onboarding-model-switched', { name: modelNameFor(model, getLang()) })
+            : t('onboarding-model-switch-failed', { name: modelNameFor(model, getLang()) }), ok ? 'success' : 'error')
         })
         return
       }
@@ -1148,8 +1149,8 @@ export function Onboarding({
             onModel={(model) => {
               void channel.switchModel(model.provider, model.id).then((ok) => {
                 setNotice(ok
-                  ? t('onboarding-model-switched', { name: model.name })
-                  : t('onboarding-model-switch-failed', { name: model.name }), ok ? 'success' : 'error')
+                  ? t('onboarding-model-switched', { name: modelNameFor(model, getLang()) })
+                  : t('onboarding-model-switch-failed', { name: modelNameFor(model, getLang()) }), ok ? 'success' : 'error')
               })
             }}
             onEffort={(index) => {
@@ -1475,7 +1476,7 @@ function ModelStep({
           return rows.slice(start, end).map((row, index) => {
             const absoluteIndex = start + index
             const isGroup = modelGroup === undefined
-            const label = isGroup ? (row as { label: string }).label : (row as LlmModelInfo).name
+            const label = isGroup ? (row as { label: string }).label : modelNameFor(row as LlmModelInfo, getLang())
             const key = isGroup ? (row as { provider: string }).provider : (row as LlmModelInfo).id
             const selected = isGroup
               ? (row as { provider: string }).provider === channel.provider

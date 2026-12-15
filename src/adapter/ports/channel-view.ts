@@ -1306,7 +1306,15 @@ export interface ChannelCostReport {
 }
 
 export type AgentStatus = 'idle' | 'running'
-export interface LlmModelInfo { provider: string; id: string; name: string; description?: string; inputModalities?: readonly string[] }
+export interface LlmModelInfo {
+  provider: string
+  id: string
+  name: string
+  /** Plain labels survive the immutable UI snapshot while a picker stays open. */
+  localizedNames?: Readonly<Record<'en' | 'zh', string>>
+  description?: string
+  inputModalities?: readonly string[]
+}
 export interface LlmProviderInfo { id: string; name: string }
 export interface LlmDiscoveredModel { id: string; name?: string; contextWindow?: number; maxTokens?: number; inputModalities?: readonly string[] }
 export type ChannelImageMediaType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'

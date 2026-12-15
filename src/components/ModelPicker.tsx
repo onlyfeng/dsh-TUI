@@ -1,9 +1,9 @@
 import React from 'react'
-import { t } from '../i18n.js'
+import { getLang, t } from '../i18n.js'
 import { Box, Text, useTerminalSize } from '../ui.js'
 import type { EffortOption, LlmModelInfo } from '../adapter/ports/channel-view.js'
 import type { ModelGroupRow } from '../modelGroups.js'
-import { RECENTS_GROUP_PROVIDER } from '../modelGroups.js'
+import { modelNameFor, RECENTS_GROUP_PROVIDER } from '../modelGroups.js'
 import type { ModelCursorZone } from '../screens/chat/useModelPicker.js'
 import { useDeclaredCursor, useNativeCursor } from '../ink/hooks/use-declared-cursor.js'
 import { stringWidth } from '../ink/stringWidth.js'
@@ -156,7 +156,7 @@ export function ModelPicker({
                 nativeCursor
                 onClick={event => { event.stopImmediatePropagation(); onFocus(absoluteIndex) }}
               >
-                {provider === RECENTS_GROUP_PROVIDER ? `${model.provider} / ${model.name}` : model.name}
+                {provider === RECENTS_GROUP_PROVIDER ? `${model.provider} / ` : ''}{modelNameFor(model, getLang())}
               </ListItem>
             )
           })}

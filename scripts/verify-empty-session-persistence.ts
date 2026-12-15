@@ -1101,6 +1101,10 @@ async function verifyCutPolicyReplay(): Promise<void> {
     )
     assert.ok(factChild.agent.session.snapshotEvents().some(event => event.type === 'team/mode' && event.data.enabled === true), '(B) the fork preserves the enabled team mode')
     assert.equal(runningPresetOf(factChild.agent.session), undefined, '(B) a rosterless unseeded child does not inherit a bogus preset event')
+    const factSession = factChild.agent.session
+    await factChild.dispose()
+    assert.equal(existsSync(artifact(factSession)), false, 'closing the idle fork does not create a log')
+    checkOwnership(factSession, false)
     console.log('PASS CR-1 /fork: team mode replays while preset and legacy subagent policy stay out of unseeded replay')
 
     checkOwnership(shellChild.agent.session, false)
@@ -1177,6 +1181,8 @@ async function verifyCutPolicyReplay(): Promise<void> {
       rewound.agent.session.append('step/end', { turn, step: 1 })
       rewound.agent.session.append('turn/end', { turn, reason: { kind: 'completed' } })
     }
+    // The latest selection differs from the cut, for both live and stored history.
+    rewound.agent.session.append('team/mode', { enabled: false })
     await ctx.sessions.flush(rewound.agent.session)
     const rewindChannel = createChannel(ctx, rewound.agent, { handle: rewound, cwd: policyRoot, provider: 'scripted', model: 'scripted', activity: false })
     try {
@@ -1189,7 +1195,7 @@ async function verifyCutPolicyReplay(): Promise<void> {
       const child = ctx.agents.get(SessionId(rewindChannel.agentId))
       assert.ok(child !== undefined && child.session.id !== rewound.agent.session.id, '(D) the rewind adopted a replacement session')
       assert.deepEqual(policyOf(ctx, child), RESTRICTED_POLICY, '(D) the unseeded /rewind child keeps the cut policy')
-      assert.ok(child.session.snapshotEvents().some(event => event.type === 'team/mode' && event.data.enabled === true), '(D) the unseeded /rewind child replays the cut team mode')
+      assert.equal(child.session.snapshotEvents().findLast(event => event.type === 'team/mode')?.data.enabled, true, '(D) the unseeded /rewind child replays the cut team mode')
       assert.equal(child.session.snapshotEvents().some(event => event.type === 'agent-preset/selected'), false, '(D) the unseeded /rewind child does not replay raw agent-preset/selected')
       assert.equal(rewindChannel.rows.some(row => row.kind === 'notice'), false, '(D) rewinding to turn 1 emits no spurious preset-switch notice')
       assert.equal(isUnstoredFreshSession(child.session), true, '(D) and it is still unpublished')
@@ -1201,7 +1207,7 @@ async function verifyCutPolicyReplay(): Promise<void> {
         assert.equal(await rewindChannel.rewindToNode(String(rewound.agent.session.id), rows[0]!.seq!, 'rewind'), 'first prompt')
       } finally { retryGate.restore() }
       const treeChild = ctx.agents.get(SessionId(rewindChannel.agentId))!.session
-      assert.ok(treeChild.snapshotEvents().some(event => event.type === 'team/mode' && event.data.enabled === true), '(D) /tree preserves team mode from recorded history')
+      assert.equal(treeChild.snapshotEvents().findLast(event => event.type === 'team/mode')?.data.enabled, true, '(D) /tree preserves team mode from recorded history')
       checkOwnership(child.session, false) // Abandoning the previous rewind did not publish it.
       checkOwnership(treeChild, false)
       assert.equal(existsSync(artifact(treeChild)), false)
