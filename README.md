@@ -89,11 +89,13 @@ For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the upd
 | `/copy` · `/copy N` | Copy the latest assistant reply or count back N replies, starting at 1 |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | Side panel · toggle details · project history search · rewind · all shortcuts |
 
-`/copy` counts one text reply per turn. A running turn reserves position 1, even before any text appears. Use `/copy 2` for the last completed reply while a turn is running.
+`/copy` counts at most one text reply per turn. While a reply is streaming, `/copy` asks you to try again later. Use `/copy 2` to copy the preceding reply.
 
-The online ZIP installer targets the current DSH release and asks npm to enforce the engine requirements of the packages it resolves. On Windows, it checks the Node runtimes used by `npm.cmd` and the global CLI shims.
+The online ZIP installer targets the current DSH release and asks npm to enforce the engine requirements of DSH and the TUI. On Windows, it checks for `node.exe` beside `npm.cmd` and in the global command directory. For each missing executable, it checks the `node` command resolved by PowerShell.
 
 Both launchers handle `dsh-tui update --help` before preparing the runtime or removing a backup. Help before `--` takes precedence over unknown arguments. Other invalid arguments exit with code 2 without printing their values.
+
+For portable builds, run `/update` inside the TUI. A bare `dsh-tui update` prints this guidance and exits with code 2, or shows the configured manager instructions and exits with code 1. It never starts a chat. The npm launcher still supports command-line updates.
 
 Changing the UI language updates DSH badges in cached `/model` completions and the open picker without fetching routes again. Opening the picker refreshes the catalog. Badges appear on one line and fall back to English when a translation is missing.
 
