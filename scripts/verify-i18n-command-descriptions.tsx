@@ -136,7 +136,7 @@ console.log('HelpMenu 随 /lang 切换:')
 console.log('copy 浮窗提示 /copy N 用法:')
 
 {
-  const COLS = 64
+  const COLS = 60 // 64 physical columns, with the default two-cell margin on each side.
   const ROWS = 8
   const { term, stdout } = makeTerm(COLS, ROWS)
   const selectedIndex = LOCAL_COMMANDS.findIndex(c => c.name === 'copy')

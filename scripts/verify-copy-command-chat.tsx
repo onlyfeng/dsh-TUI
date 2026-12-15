@@ -30,6 +30,7 @@ const [
   React,
   { render },
   { Chat },
+  { PageMargin },
   { CHANNEL_UI_LIFETIME_ENDED },
   { QuestionStore },
   { ApprovalStore },
@@ -41,6 +42,7 @@ const [
   import('react'),
   import('../src/ui.js'),
   import('../src/screens/Chat.js'),
+  import('../src/components/PageMargin.js'),
   import('../src/adapter/channel/ui.js'),
   import('../src/dsh-adapter/questions.js'),
   import('../src/dsh-adapter/approvals.js'),
@@ -175,13 +177,13 @@ const stdout = new FakeStdout()
 const stdin = new FakeStdin()
 const questionStore = new QuestionStore()
 const approvalStore = new ApprovalStore()
+const screenTree = () => React.createElement(PageMargin, null,
+  React.createElement(Chat, { channel, questionStore, approvalStore }))
 const app = await render(
-  React.createElement(Chat, { channel, questionStore, approvalStore }),
+  screenTree(),
   { stdout, stdin, stderr: new FakeStderr(), exitOnCtrlC: false, patchConsole: false },
 )
-rerender = () => {
-  app.rerender(React.createElement(Chat, { channel, questionStore, approvalStore }))
-}
+rerender = () => app.rerender(screenTree())
 
 // Wait for Chat and PromptInput to commit the initial frame before typing.
 await settle(() => {
@@ -253,30 +255,18 @@ check('/copy 2 restores a folded reply across frozen snapshots in one call and s
 term.resize(40, 28)
 stdout.columns = 40
 stdout.emit('resize')
-stdin.write('/copy nope\r')
-const hitUsage = await settled(
-  () => channel.notifications.at(-1)?.text === t('copy-usage')
-    && viewportLines(term, 28).some(line => line.includes('倒数第 N 条') && line.includes('/copy 2')),
-  { timeoutMs: 4000 },
-)
-
-check('invalid /copy argument toast hints the /copy N usage', () => {
-  if (!hitUsage) throw new Error('40-column Chinese usage toast missing the count or example')
-  const text = channel.notifications.at(-1)?.text ?? ''
-  if (!text.includes('/copy [N]') || !text.includes('/copy 2')) {
-    throw new Error(`usage toast does not hint /copy N: ${JSON.stringify(text)}`)
-  }
-  if (submitCalls !== 0) throw new Error(`expected submitCalls === 0, got ${submitCalls}`)
-})
-
-// The prompt shows only one line of the toast. Check the actual narrow viewport.
-setLang('en')
-stdin.write('/copy nope\r')
-const englishUsage = await settled(() =>
-  viewportLines(term, 28).some(line => line.includes('Usage: /copy [N]') && line.includes('/copy 2')))
-check('the 40-column English usage toast shows the example', () => {
-  if (!englishUsage) throw new Error('copy syntax or example clipped')
-})
+for (const [lang, count] of [['zh', '倒数第 N 条'], ['en', 'Nth latest']] as const) {
+  setLang(lang)
+  stdin.write('/copy nope')
+  const typed = await settled(() => viewportLines(term, 28).some(line => line.includes('/copy nope')))
+  stdin.write('\r')
+  const visible = await settled(() => channel.notifications.at(-1)?.text === t('copy-usage')
+    && viewportLines(term, 28).some(line => line.includes('/copy [N]') && line.includes(count) && line.includes('/copy 2')))
+  check(`40-column ${lang} usage shows syntax, counting direction and example`, () => {
+    if (!typed || !visible) throw new Error('copy command or usage toast clipped')
+    if (submitCalls !== 0) throw new Error(`expected submitCalls === 0, got ${submitCalls}`)
+  })
+}
 
 // --- 4. Late notify after ChannelUi lifetime ended must not reject unhandled ---
 notifyLifetimeEnded = true

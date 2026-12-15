@@ -514,7 +514,7 @@ const dict = {
   'context-panel-collapse': { zh: ' 折叠', en: ' to collapse' },
   'copied-chars': { zh: '已复制 {{n}} 个字符', en: 'Copied {{n}} characters' },
   'copy-refused-stale': { zh: '选区内容已变化，已取消复制', en: 'Content under the selection changed; copy cancelled' },
-  'copy-usage': { zh: '/copy [N] 倒数第 N 条，如 /copy 2（默认 1）', en: 'Usage: /copy [N], e.g. /copy 2 (Nth latest, default 1)' },
+  'copy-usage': { zh: '/copy [N] 倒数第 N 条 · /copy 2', en: '/copy [N] Nth latest · /copy 2' },
   'copy-no-reply': { zh: '没有可复制的助手回复', en: 'No assistant reply to copy' },
   'copy-out-of-range': { zh: '只有 {{count}} 条可复制的回复', en: { one: 'Only {{count}} reply available', other: 'Only {{count}} replies available' } },
   'copy-streaming': { zh: '回复仍在生成，完成后再复制', en: 'The reply is still streaming; copy after it finishes' },
@@ -2499,7 +2499,7 @@ const dict = {
   'cmd-desc-tree': { zh: '浏览会话分叉树（回退/分叉/切分支）' },
   'cmd-desc-fork': { zh: '把当前会话分叉为可恢复副本' },
   'cmd-desc-export': { zh: '导出会话为 Markdown 文件' },
-  'cmd-desc-copy': { zh: '/copy N 复制倒数第 N 条回复（默认 1）到剪贴板' },
+  'cmd-desc-copy': { zh: '/copy N 复制倒数第 N 条（默认 1）到剪贴板' },
   // Session / environment
   'cmd-desc-context': { zh: '查看已加载的上下文明细' },
   'cmd-desc-status': { zh: '查看会话状态' },
