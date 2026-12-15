@@ -54,7 +54,7 @@ do this" path. A normal profile launch reads the environment variable directly w
 `dsh-tui@0.21.3` supports DSH `0.3.0-rc.2`. If you keep the npm release `dsh-tui@0.21.2`,
 pin both `@deepseek-harness-tui/dsh-tui@0.21.2` and its highest supported engine version,
 `@deepseek-ai/dsh@0.3.0-rc.1`, in the commands below. To keep the profile pinned, run
-`dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.2` and skip `sh install.sh`, which installs the latest version.
+`dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.2` and skip `sh install.sh`, which leaves the version unspecified.
 If Node.js meets `>=24.9.0` but falls outside the primary range, use
 `@deepseek-ai/dsh@0.2.2-rc.5`.
 
