@@ -86,7 +86,14 @@ For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the upd
 | `dsh-tui update` · `doctor` · `safe` | One-shot aligned upgrade · pre-flight checks · diagnostics & rescue |
 | `dsh-tui migrate [agent]` | Read-only import from Claude Code, Codex, OMP, zcode, or Grok Build |
 | `/model` `/kernel` `/resume` `/team` `/settings` | Model & effort · switch kernel · session manager · Agent Teams · settings |
+| `/copy` · `/copy N` | Copy the latest assistant reply or count back N replies, starting at 1 |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | Side panel · toggle details · project history search · rewind · all shortcuts |
+
+The online ZIP installer checks the Node version and asks npm to enforce the engine requirements of the packages it resolves. On Windows, the installer also checks `node.exe` next to the global command shims when present.
+
+Both the npm and portable launchers handle `dsh-tui update --help` before preparing the runtime or removing a backup. Invalid arguments exit with code 2.
+
+When you change the UI language, `/model` updates localized DSH badges without reloading the list of routes. Badges appear on one line and fall back to English when a translation is missing.
 
 Full commands, Mermaid / LaTeX / Kitty & Sixel images (with colored half-block transcript thumbnails when graphics are unavailable), notifications, and mouse controls: [Interaction and commands](docs/interaction.en.md) · [User guide](docs/user-guide.en.md).
 

@@ -52,17 +52,6 @@ if (process.platform === 'linux') {
   }
 }
 
-// Check before Windows backup cleanup and before bootstrapping an absent or older profile.
-const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
-if (process.platform === 'win32' && process.env.DSH_TUI_STANDALONE_BINARY && process.argv[2] !== 'safe' && !updateHint) {
-  try {
-    const oldBinary = `${process.env.DSH_TUI_STANDALONE_BINARY}.old`
-    if (existsSync(oldBinary)) rmSync(oldBinary, { force: true })
-  } catch {
-    // Best effort cleanup.
-  }
-}
-
 const here = dirname(fileURLToPath(import.meta.url))
 const ownDir = dirname(here)
 
@@ -669,6 +658,32 @@ const MSG = {
 }
 const msg = key => MSG[key][lang]
 
+// Help and argument errors must leave the profile and Windows backup untouched.
+const subcommand = process.argv[2]
+if (subcommand === 'update' && process.argv.length > 3) {
+  const args = process.argv.slice(3)
+  const separator = args.indexOf('--')
+  const options = separator < 0 ? args : args.slice(0, separator)
+  if (options.some(arg => arg === 'help' || arg === '--help' || arg === '-h')) {
+    await new Promise(resolve => process.stdout.write(msg('updateHelpText') + '\n', resolve))
+    process.exit(0)
+  }
+  // Only echo short option names. Values can contain credentials or terminal controls.
+  const arg = /^--?[a-zA-Z0-9_-]{1,64}$/.test(args[0]) ? args[0] : '…'
+  await new Promise(resolve => process.stderr.write(msg('updateUnknownArg')(arg) + '\n', resolve))
+  process.exit(2)
+}
+
+const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
+if (process.platform === 'win32' && process.env.DSH_TUI_STANDALONE_BINARY && subcommand !== 'safe' && !updateHint) {
+  try {
+    const oldBinary = `${process.env.DSH_TUI_STANDALONE_BINARY}.old`
+    if (existsSync(oldBinary)) rmSync(oldBinary, { force: true })
+  } catch {
+    // Best effort cleanup.
+  }
+}
+
 // 与包入口的 force-production-react 保持一致：工作区 NODE_ENV 不能启用
 // React 开发构建的无界渲染插桩，调试须显式设置 DSH_TUI_REACT_DEV=1。
 process.env.NODE_ENV = process.env.DSH_TUI_REACT_DEV === '1' ? 'development' : 'production'
@@ -723,7 +738,6 @@ const GENERATED_FILE_ENTRIES = new Set([
 // `dsh-tui --help` 在没装 dsh、profile 残缺时也必须能出（否则求助命令
 // 本身先触发一轮安装）。后续位置的同名字符串不截获，保持既有透传与
 // 工作区目标嗅探行为不变。
-const subcommand = process.argv[2]
 if (subcommand === 'version' || subcommand === '--version' || subcommand === '-v') {
   const role = runningInsideProfile ? 'profile' : 'launcher'
   console.log(`${PACKAGE} ${ownVersion ?? 'unknown'} (${role})`)
@@ -734,19 +748,6 @@ if (subcommand === 'version' || subcommand === '--version' || subcommand === '-v
 if (subcommand === 'help' || subcommand === '--help' || subcommand === '-h') {
   console.log(msg('helpText'))
   process.exit(0)
-}
-// update 的参数判定先于自举、dsh 预检与 cliUpdate：求助与非法参数都不能
-// 触发安装变更或开始升级（issue #2201）。
-if (subcommand === 'update') {
-  const updateArgs = process.argv.slice(3)
-  if (updateArgs.some(arg => arg === 'help' || arg === '--help' || arg === '-h')) {
-    console.log(msg('updateHelpText'))
-    process.exit(0)
-  }
-  if (updateArgs.length > 0) {
-    console.error(msg('updateUnknownArg')(updateArgs[0]))
-    process.exit(2)
-  }
 }
 // Help/version stay readable. Unknown engines in migrated/profile manifests
 // are allowed; doctor exposes the uncertainty without breaking delegation.

@@ -1351,14 +1351,15 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
     const mounted = new Map<object, string>()
     const roster = {
       defaultId: 'standard',
-      list: async () => [{ id: 'standard', trust: 'system' as const }],
+      list: async () => ['standard', 'alternate'].map(id => ({ id, trust: 'system' as const })),
       resolve: async (id?: string) => {
         if (id === undefined || id === 'standard') return { id: 'standard', trust: 'system' as const }
+        if (id === 'alternate') return { id, trust: 'system' as const }
         throw new Error(`Unknown preset: ${id}`)
       },
       mount: async (agentCtx: Context, id?: string) => {
         const resolved = id ?? 'standard'
-        if (resolved !== 'standard') throw new Error(`Unknown preset: ${resolved}`)
+        if (resolved !== 'standard' && resolved !== 'alternate') throw new Error(`Unknown preset: ${resolved}`)
         mounted.set(agentCtx, resolved)
         return { id: resolved, trust: 'system' as const }
       },
@@ -1417,6 +1418,8 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
     })
     handles.push(unavailableSource)
     appendPreset(unavailableSource.agent.session, 'minimal')
+    assert.equal(toolOffered(ctx.tools, 'ask_user_question', unavailableSource.agent), false, 'the source mask hides ask_user_question')
+    assert.equal(toolOffered(ctx.tools, 'create_worktree', unavailableSource.agent), false, 'the source mask hides create_worktree')
     const hostChild = await forkOnce(unavailableSource.agent.session)
     assert.equal(hostChild.session.header.agentPreset, undefined, 'unavailable preset degrades to host composition')
     assert.equal(mounted.get(hostChild.ctx), undefined)
@@ -1430,7 +1433,7 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
       agentOptions: { provider: 'scripted', model: 'scripted' },
     })
     handles.push(rewindSource)
-    appendPreset(rewindSource.agent.session, 'standard')
+    appendPreset(rewindSource.agent.session, 'alternate')
     rewindSource.agent.session.append('turn/start', { turn: 1 })
     rewindSource.agent.session.append('step/start', { turn: 1, step: 1 })
     rewindSource.agent.session.append('user/message', createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'first prompt' }] }), { surfaceOp: 'append' })
@@ -1445,9 +1448,9 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
       const userRows = presetChannel.rows.filter(row => row.kind === 'user' && row.label === undefined)
       assert.equal(await presetChannel.rewindTo(userRows[0]!), 'first prompt')
       const rewoundChild = ctx.agents.get(SessionId(presetChannel.agentId))!
-      assert.equal(rewoundChild.session.header.agentPreset, 'standard')
-      assert.equal(mounted.get(rewoundChild.ctx), 'standard')
-      assert.equal(runningPresetOf(rewoundChild.session), 'standard')
+      assert.equal(rewoundChild.session.header.agentPreset, 'alternate')
+      assert.equal(mounted.get(rewoundChild.ctx), 'alternate')
+      assert.equal(runningPresetOf(rewoundChild.session), 'alternate')
       assert.equal(rewoundChild.session.snapshotEvents().some(event => event.type === 'agent-preset/selected'), false)
       assert.equal(presetChannel.rows.some(row => row.kind === 'notice'), false, 'rewound child emits no spurious preset-switch notice')
     } finally { presetChannel.releaseContributions() }

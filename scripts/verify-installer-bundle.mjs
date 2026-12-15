@@ -228,10 +228,13 @@ try {
       { name: 'reject Node 24.8 for the current DSH CLI', node: '24.8.0', code: 1, installs: 0, complete: false },
       { name: 'reject Node 24.22.2 for the current DSH CLI', node: '24.22.2', code: 1, installs: 0, complete: false },
       { name: 'reject Node 25.0.0 for the current DSH CLI', node: '25.0.0', code: 1, installs: 0, complete: false },
+      { name: 'reject incomplete Node version', node: '25.0', code: 1, installs: 0, complete: false },
+      { name: 'reject empty Node build identifier', node: '24.22.3+a..b', code: 1, installs: 0, complete: false },
       { name: 'reject Node 26.13.0 for the current DSH CLI', node: '26.13.0', code: 1, installs: 0, complete: false },
       { name: 'reject a Node prerelease', node: '24.22.3-rc.1', code: 1, installs: 0, complete: false },
       { name: 'read the real npm global prefix inside a workspace member', npmWorkspace: true },
       { name: 'accept Node 24.22.3 and keep compatible pnpm 10', node: '24.22.3', pnpm: '10.20.0' },
+      { name: 'accept Node with build metadata', node: '24.22.3+vendor.1', pnpm: '10.20.0' },
       { name: 'accept Node 26.13.1 and keep compatible pnpm 10', node: '26.13.1', pnpm: '10.20.0' },
       { name: 'keep a supported prerelease with build metadata', pnpm: 'v10.0.0-rc.1+build.7' },
       { name: 'repair an unreadable version', pnpm: '11.0.0+', pnpmInstalls: 1 },
@@ -295,6 +298,7 @@ if (tool === 'npm') {
     copyFileSync(join(config.templates, 'pnpm.cmd'), join(config.prefix, 'pnpm.cmd'))
     writeFileSync(config.pnpmState, config.keepOldPnpm ? config.pnpm : config.pnpmSpec.slice('pnpm@'.length))
   } else {
+    assert.ok(args.includes('--engine-strict'), 'Check the actual CLI packages against the running Node version')
     for (const name of ['@deepseek-ai/dsh', '@deepseek-harness-tui/dsh-tui']) {
       assert.ok(args.includes(name), 'Missing expected CLI package: ' + name)
     }
@@ -486,6 +490,10 @@ exit $code
       { name: 'reject Node prerelease', node: '24.22.3-rc.1', ok: false, expectText: '24.22.3-rc.1' },
       { name: 'keep letters in rejected prerelease', node: '24.22.3-dev.1', ok: false, expectText: '24.22.3-dev.1' },
       { name: 'reject incomplete Node version cleanly', node: '24.22', ok: false },
+      { name: 'reject a colon in the patch component', node: '24.23.0:1', ok: false },
+      { name: 'reject a fourth component', node: '24.23.0.1', ok: false },
+      { name: 'reject empty build metadata', node: '24.22.3+', ok: false },
+      { name: 'reject empty metadata component', node: '24.22.3+a..b', ok: false },
       { name: 'reject non-numeric Node version cleanly', node: 'invalid', ok: false },
       { name: 'accept Node 24.22.3', node: '24.22.3', ok: true, expectNode: '24.22.3' },
       { name: 'accept Node 26.13.1', node: '26.13.1', ok: true, expectNode: '26.13.1' },
@@ -501,14 +509,15 @@ exit $code
       writeFileSync(npmLog, '')
       writeFileSync(join(fakeBin, 'node'), `#!/bin/sh\necho ${JSON.stringify('v' + fixture.node)}\n`, { mode: 0o755 })
       writeFileSync(join(fakeBin, 'pnpm'), '#!/bin/sh\necho 11.21.0\n', { mode: 0o755 })
-      writeFileSync(join(fakeBin, 'npm'), `#!/bin/sh\necho "$*" >> ${JSON.stringify(npmLog)}\n`, { mode: 0o755 })
+      writeFileSync(join(fakeBin, 'npm'), '#!/bin/sh\necho "$*" >> npm.log\n', { mode: 0o755 })
       writeFileSync(join(fakeBin, 'dsh-tui'), '#!/bin/sh\necho 0.21.2\n', { mode: 0o755 })
-      const run = spawnSync('bash', [shPath], {
+      const run = spawnSync('/bin/sh', [shPath], {
         cwd: flowDir,
         encoding: 'utf8',
         timeout: 20_000,
         env: {
-          PATH: `${fakeBin}:/usr/bin:/bin`,
+          // Never fall back to a real global installer, even if TMPDIR contains a colon.
+          PATH: './bin',
           HOME: fakeHome,
           DEEPSEEK_API_KEY: 'fixture-sh-key',
         },
@@ -519,6 +528,7 @@ exit $code
         run.error && String(run.error),
         run.status !== (fixture.ok ? 0 : 1) && `exit ${run.status}, expected ${fixture.ok ? 0 : 1}`,
         fixture.ok && npmCalls.length !== 1 && `expected 1 npm install call, got ${npmCalls.length}`,
+        fixture.ok && !npmCalls[0]?.includes('--engine-strict') && 'missing npm engine check',
         fixture.ok && (!npmCalls[0]?.includes('@deepseek-ai/dsh') || !npmCalls[0]?.includes('@deepseek-harness-tui/dsh-tui')) && `unexpected npm args: ${npmCalls[0] ?? 'none'}`,
         fixture.ok && !output.includes(`[OK] Node.js ${fixture.expectNode}`) && `missing OK version ${fixture.expectNode}`,
         !fixture.ok && npmCalls.length !== 0 && `rejected Node still invoked npm (${npmCalls.length})`,

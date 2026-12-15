@@ -40,6 +40,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { x as extractTar } from 'tar'
 
 const cliCommand = process.argv[2]
+// The portable bundle must handle these before extracting its runtime. Keep
+// argument precedence in sync with bin/dsh-tui.js (verify-launcher.mjs).
+if (cliCommand === 'update' && process.argv.length > 3) {
+  const args = process.argv.slice(3)
+  const separator = args.indexOf('--')
+  const options = separator < 0 ? args : args.slice(0, separator)
+  if (options.some(arg => arg === 'help' || arg === '--help' || arg === '-h')) {
+    await new Promise(resolve => process.stdout.write('Usage / 用法：dsh-tui update [help|--help|-h]\n', resolve))
+    process.exit(0)
+  }
+  await new Promise(resolve => process.stderr.write('Invalid argument / 参数无效。dsh-tui update --help\n', resolve))
+  process.exit(2)
+}
 const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
 if (cliCommand === 'update' && updateHint) {
   await new Promise(resolve => process.stderr.write(`${updateHint}\n`, resolve))

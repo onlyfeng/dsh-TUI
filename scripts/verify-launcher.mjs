@@ -714,6 +714,22 @@ check('host entry: DSH_TUI_HOST_ENTRY=0 keeps DSH on dsh --profile too', launchC
   check('portable managed update: preserves the cache, profile and backup',
     readdirSync(emptyHome).length === 0 && existsSync(`${binary}.old`) && readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
 
+  // Neither launcher may prepare a profile or delete the backup on read-only paths.
+  for (const [name, launch] of [['npm', runBin], ['portable', runPortable]]) {
+    const env = { ...managedEnv, DSH_TUI_UPDATE_MANAGED_BY: '', DSH_TUI_LANG: 'en' }
+    const help = launch(['update', '--help'], env)
+    check(`${name}: update --help prints update-specific usage`,
+      help.status === 0 && help.stdout.includes('update [help|--help|-h]') && help.stderr === '')
+    const invalid = launch(['update', '--bad\narg\x1b[31m'], env)
+    check(`${name}: invalid update flags return a single plain diagnostic`,
+      invalid.status === 2 && invalid.stdout === '' && invalid.stderr.includes('update --help')
+        && !/[\r\n\x1b]/.test(invalid.stderr.trim()))
+    const literal = launch(['update', '--', '--help'], env)
+    check(`${name}: literal --help after -- is not an option`, literal.status === 2)
+    check(`${name}: read-only update arguments preserve the cache, profile and backup`,
+      readdirSync(emptyHome).length === 0 && existsSync(`${binary}.old`) && readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
+  }
+
   if (isWin) {
     // Stop the portable entry at the cache step, immediately after its backup cleanup.
     // Both normal startup and --version reach this step without needing a bundled archive.
