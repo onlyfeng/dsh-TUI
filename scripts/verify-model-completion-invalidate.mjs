@@ -125,6 +125,11 @@ const catalog = providerCatalog.flatMap(({ id: provider }) => [
   Object.freeze({ provider, id: 'fallback', name: 'Fallback Model', badge: Object.freeze({ text: Object.freeze({ en: 'en-tag' }), tone: 'neutral' }) }),
   Object.freeze({ provider, id: 'blank-zh', name: 'Preview', badge: { text: { en: 'Beta', zh: ' ' } } }),
   Object.freeze({ provider, id: 'invisible', name: 'Preview', badge: { text: { en: 'Beta', zh: '\u200B' } } }),
+  Object.freeze({ provider, id: 'joiner', name: 'Preview', badge: { text: { en: 'Beta', zh: '\u200D' } } }),
+  Object.freeze({ provider, id: 'emoji', name: 'Preview', badge: { text: '👩‍💻' } }),
+  Object.freeze({ provider, id: 'private', name: 'Preview', badge: { text: '\x1b^hidden\x1b\\\x98private\x9cBeta' } }),
+  Object.freeze({ provider, id: 'c1', name: 'Preview', badge: { text: { en: 'Beta', zh: '\x9b31m\x9b0m' } } }),
+  Object.freeze({ provider, id: 'passthrough', name: 'Preview', badge: { text: 'Be\x1bPtmux;\x07payload\x1b\\ta' } }),
   Object.freeze({ provider, id: 'controls', name: 'Preview', badge: { text: 'Beta\x1b_hidden\x1b\\\x1bPprivate\x1b\\' } }),
   Object.freeze({ provider, id: 'blank', name: 'Blank Badge', badge: Object.freeze({ text: '  ', tone: 'info' }) }),
   Object.freeze({ provider, id: 'malformed', name: 'Malformed Badge', badge: Object.freeze({ text: null, tone: 'info' }) }),
@@ -151,6 +156,11 @@ check('missing active-language translation falls back to English',
   providerCatalog.every(({ id }) => named(models, id, 'fallback') === 'Fallback Model en-tag'))
 check('blank translation falls back to English', named(models, 'custom', 'blank-zh') === 'Preview Beta')
 check('invisible translation falls back to English', named(models, 'custom', 'invisible') === 'Preview Beta')
+check('a zero-cell translation falls back to English', named(models, 'custom', 'joiner') === 'Preview Beta')
+check('joiners inside visible emoji are preserved', named(models, 'custom', 'emoji') === 'Preview 👩‍💻')
+check('private control strings are omitted', named(models, 'custom', 'private') === 'Preview Beta')
+check('C1 formatting alone falls back to English', named(models, 'custom', 'c1') === 'Preview Beta')
+check('a bell inside DCS does not expose the payload', named(models, 'custom', 'passthrough') === 'Preview Beta')
 check('terminal control strings do not leak their payload', named(models, 'custom', 'controls') === 'Preview Beta')
 check('badges are specific to the provider, even for identical model ids',
   named(models, 'deepseek-account', 'deepseek-flash') === 'DeepSeek-V4.1-Flash 1214'
@@ -208,13 +218,35 @@ check('only one catalog load per provider spans both language switches',
 
 // A faulty provider must not leave a throwing getter in the render path.
 llmStub.listModels = async provider => {
-  if (provider === 'deepseek-account') return [{ provider, id: 'bad', get name() { throw new Error('bad name') } }]
-  if (provider === 'deepseek-official') return [{ provider, id: 'bad', name: 'Broken', badge: { get text() { throw new Error('bad badge') } } }]
-  return [{ provider, id: 'ok', name: 'Healthy' }]
+  if (provider === 'deepseek-account') return [
+    { provider, id: 'bad', get name() { throw new Error('bad name') } },
+    { provider, id: 'good', name: 'Sibling' },
+  ]
+  if (provider === 'deepseek-official') return [
+    { provider, id: 'plain', name: 'Plain', badge: { get text() { throw new Error('bad badge') } } },
+  ]
+  class Route {
+    get provider() { return provider }
+    get id() { return 'ok' }
+    get name() { return 'Healthy' }
+    get inputModalities() { return ['text', 'image'] }
+    get description() { return 'Example model' }
+  }
+  return [new Route(), { provider, id: 'extra', name: 'Safe', localizedNames: { en: 'Injected' } }]
 }
+const projected = await mount.channel.listModels()
+const healthy = projected.find(model => model.provider === 'custom' && model.id === 'ok')
+check('prototype-backed routes retain identity, description and input modalities',
+  healthy?.description === 'Example model' && healthy?.inputModalities?.includes('image'))
+check('a broken row does not hide another model on its provider',
+  named(projected, 'deepseek-account', 'good') === 'Sibling')
+check('unreadable badges leave the base name intact',
+  named(projected, 'deepseek-official', 'plain') === 'Plain')
+check('provider extensions cannot override the projected translations',
+  named(projected, 'custom', 'extra') === 'Safe')
 channel.invalidateModelCompletion()
 check('healthy completions survive unreadable metadata from other providers', await settled(() =>
-  mount.channel.commandCompletions('/model ').some(node => node.description === 'Healthy')))
+  mount.channel.commandCompletions('/model ').some(node => node.description === 'Healthy' && node.name.endsWith('custom/ok'))))
 mount.dispose()
 
 if (failed === 0) {

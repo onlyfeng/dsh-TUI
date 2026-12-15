@@ -18,6 +18,22 @@ import type { ChannelState, EffortOption, PresetOption } from './types.js'
 
 type Binding = DshChannelBinding
 
+/** Read only declared fields, including routes exposed by prototype getters. */
+function catalogRow(model: LlmModelInfo & { badge?: unknown }): ModelRow {
+  const { provider, id, name, description, inputModalities } = model
+  const row = {
+    provider, id, name,
+    ...(description === undefined ? {} : { description }),
+    ...(inputModalities === undefined ? {} : { inputModalities: [...inputModalities] }),
+  }
+  try {
+    return { ...row, ...modelDisplayNames(name, model.badge) }
+  } catch {
+    // A broken optional badge must not hide a usable route.
+    return row
+  }
+}
+
 /**
  * Route metadata, effort preference and preset/model catalog actions.
  * This owns the async catalog caches and their generation fences; callers only
@@ -303,10 +319,11 @@ export function createModelActions(
     const lists = await Promise.all(llmRuntime.listProviders().map(async provider => {
       try {
         const models = await llmRuntime.listModels(provider.id)
-        return models.map((model: LlmModelInfo & { badge?: unknown }) => {
-          const { name, badge, ...route } = model
-          return { ...route, ...modelDisplayNames(name, badge) }
-        })
+        const rows: ModelRow[] = []
+        for (const model of models) {
+          try { rows.push(catalogRow(model)) } catch { /* Skip only the unreadable row. */ }
+        }
+        return rows
       } catch { return [] }
     }))
     return lists.flat()

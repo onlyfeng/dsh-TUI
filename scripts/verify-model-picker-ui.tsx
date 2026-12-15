@@ -357,7 +357,22 @@ async function scenario(fullscreen: boolean, columns: number): Promise<void> {
       assert.equal(channel.model, 'b1')
     } else {
       stdin.write('\x1b')
-      await check('inline closes cleanly', () => hit('最近使用') === undefined)
+      await check('inline closes cleanly', () => !focused('Beta 00') && hit('最近使用') === undefined)
+    }
+    if (!fullscreen && columns === 100) {
+      const { setLang, t } = await import('../src/i18n.js')
+      channel.listModels = async () => [{
+        provider: 'gamma', id: 'g0', name: 'Gamma 预览', localizedNames: { zh: 'Gamma 预览', en: 'Gamma Preview' },
+      }]
+      channel.switchModel = async () => { setLang('en'); return true }
+      try {
+        stdin.write('/model gamma/g0')
+        await check('qualified model command reaches the composer', () => hit('/model gamma/g0') !== undefined)
+        stdin.write('\r')
+        await check('success uses the language active when switching finishes', () =>
+          channel.notifications.some(note => note.text === t('model-switched', { name: 'Gamma Preview' })))
+        assert.ok(channel.notifications.some(note => note.text.includes('Gamma 预览')))
+      } finally { setLang('zh') }
     }
     console.log(`PASS /model ${label}`)
   } finally {

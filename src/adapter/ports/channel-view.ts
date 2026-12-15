@@ -1311,7 +1311,7 @@ export interface LlmModelInfo {
   id: string
   name: string
   /** Plain labels survive the immutable UI snapshot while a picker stays open. */
-  localizedNames?: Readonly<Record<'en' | 'zh', string>>
+  readonly localizedNames?: Readonly<Record<'en' | 'zh', string>>
   description?: string
   inputModalities?: readonly string[]
 }

@@ -61,6 +61,7 @@ class FakeStdout extends Writable {
   frames: string[] = []
   _write(chunk: unknown, _encoding: BufferEncoding, callback: () => void) {
     this.frames.push(String(chunk))
+    term.write(String(chunk))
     callback()
   }
 }
@@ -169,6 +170,7 @@ const unhandled: unknown[] = []
 const onUnhandled = (reason: unknown): void => { unhandled.push(reason) }
 process.on('unhandledRejection', onUnhandled)
 
+const term = new Terminal({ cols: 100, rows: 28, scrollback: 0, allowProposedApi: true })
 const stdout = new FakeStdout()
 const stdin = new FakeStdin()
 const questionStore = new QuestionStore()
@@ -216,8 +218,7 @@ check('the success toast reports the copied character count', () => {
   }
 })
 
-const term = new Terminal({ cols: 100, rows: 28, scrollback: 0, allowProposedApi: true })
-await writeParsed(term, rawAfterFirst)
+await settle(() => viewportLines(term, 28).some(line => line.includes(t('copied-chars', { n: REPLY.length }))))
 const screen = viewportLines(term, 28).join('\n')
 
 check('the rendered screen shows the toast and keeps the reply in transcript', () => {
@@ -249,14 +250,18 @@ check('/copy 2 restores a folded reply across frozen snapshots in one call and s
 })
 
 // --- 3. Bad argument toast hints the `/copy N` form ---
+term.resize(40, 28)
+stdout.columns = 40
+stdout.emit('resize')
 stdin.write('/copy nope\r')
 const hitUsage = await settled(
-  () => channel.notifications.at(-1)?.text === t('copy-usage'),
+  () => channel.notifications.at(-1)?.text === t('copy-usage')
+    && viewportLines(term, 28).some(line => line.includes('倒数第 N 条') && line.includes('/copy 2')),
   { timeoutMs: 4000 },
 )
 
 check('invalid /copy argument toast hints the /copy N usage', () => {
-  if (!hitUsage) throw new Error('usage toast not shown within 4s')
+  if (!hitUsage) throw new Error('40-column Chinese usage toast missing the count or example')
   const text = channel.notifications.at(-1)?.text ?? ''
   if (!text.includes('/copy [N]') || !text.includes('/copy 2')) {
     throw new Error(`usage toast does not hint /copy N: ${JSON.stringify(text)}`)
@@ -266,19 +271,12 @@ check('invalid /copy argument toast hints the /copy N usage', () => {
 
 // The prompt shows only one line of the toast. Check the actual narrow viewport.
 setLang('en')
-stdout.columns = 40
-stdout.emit('resize')
-const narrow = new Terminal({ cols: 40, rows: 28, scrollback: 0, allowProposedApi: true })
-const firstFrame = stdout.frames.length
 stdin.write('/copy nope\r')
-await settle(() => channel.notifications.at(-1)?.text === t('copy-usage'))
-await writeParsed(narrow, stdout.frames.slice(firstFrame).join(''))
+const englishUsage = await settled(() =>
+  viewportLines(term, 28).some(line => line.includes('Usage: /copy [N]') && line.includes('/copy 2')))
 check('the 40-column English usage toast shows the example', () => {
-  if (!viewportLines(narrow, 28).some(line => line.includes('/copy [N]') && line.includes('/copy 2'))) {
-    throw new Error('copy syntax or example clipped')
-  }
+  if (!englishUsage) throw new Error('copy syntax or example clipped')
 })
-narrow.dispose()
 
 // --- 4. Late notify after ChannelUi lifetime ended must not reject unhandled ---
 notifyLifetimeEnded = true
@@ -294,6 +292,8 @@ check('late clipboard notify after ChannelUi disposal causes no unhandled reject
 
 process.off('unhandledRejection', onUnhandled)
 app.unmount()
+await writeParsed(term, '')
+term.dispose()
 
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`)
