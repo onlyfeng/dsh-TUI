@@ -128,6 +128,8 @@ const catalog = providerCatalog.flatMap(({ id: provider }) => [
   Object.freeze({ provider, id: 'joiner', name: 'Preview', badge: { text: { en: 'Beta', zh: '\u200D' } } }),
   Object.freeze({ provider, id: 'emoji', name: 'Preview', badge: { text: '👩‍💻' } }),
   Object.freeze({ provider, id: 'private', name: 'Preview', badge: { text: '\x1b^hidden\x1b\\\x98private\x9cBeta' } }),
+  Object.freeze({ provider, id: 'c1', name: 'Preview', badge: { text: { en: 'Beta', zh: '\x9b31m\x9b0m' } } }),
+  Object.freeze({ provider, id: 'passthrough', name: 'Preview', badge: { text: 'Be\x1bPtmux;\x07payload\x1b\\ta' } }),
   Object.freeze({ provider, id: 'controls', name: 'Preview', badge: { text: 'Beta\x1b_hidden\x1b\\\x1bPprivate\x1b\\' } }),
   Object.freeze({ provider, id: 'blank', name: 'Blank Badge', badge: Object.freeze({ text: '  ', tone: 'info' }) }),
   Object.freeze({ provider, id: 'malformed', name: 'Malformed Badge', badge: Object.freeze({ text: null, tone: 'info' }) }),
@@ -157,6 +159,8 @@ check('invisible translation falls back to English', named(models, 'custom', 'in
 check('a zero-cell translation falls back to English', named(models, 'custom', 'joiner') === 'Preview Beta')
 check('joiners inside visible emoji are preserved', named(models, 'custom', 'emoji') === 'Preview 👩‍💻')
 check('private control strings are omitted', named(models, 'custom', 'private') === 'Preview Beta')
+check('C1 formatting alone falls back to English', named(models, 'custom', 'c1') === 'Preview Beta')
+check('a bell inside DCS does not expose the payload', named(models, 'custom', 'passthrough') === 'Preview Beta')
 check('terminal control strings do not leak their payload', named(models, 'custom', 'controls') === 'Preview Beta')
 check('badges are specific to the provider, even for identical model ids',
   named(models, 'deepseek-account', 'deepseek-flash') === 'DeepSeek-V4.1-Flash 1214'

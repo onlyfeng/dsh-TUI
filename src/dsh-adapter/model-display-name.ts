@@ -6,8 +6,11 @@ import { getLang } from '../i18n.js'
 /** Badges are optional on older hosts. A picker row has room for one plain line. */
 function plainText(value: unknown): string {
   if (typeof value !== 'string') return ''
-  // Normalize C1 control strings, SOS and PM to the tokenizer's APC form.
-  const normalized = value.replace(/\x1b[X^]|[\x90\x98\x9d-\x9f]/gu, '\x1b_').replace(/\x9c/gu, '\x1b\\')
+  // Expand C1 introducers and ST to their seven-bit ESC forms. Only OSC
+  // accepts BEL as a terminator, so consume DCS, SOS, PM and APC through ST.
+  const normalized = value
+    .replace(/[\x90\x98\x9b-\x9f]/gu, c => '\x1b' + String.fromCharCode(c.charCodeAt(0) - 0x40))
+    .replace(/\x1b[PX^_].*?(?:\x1b\\|$)/gsu, '')
   const text = normalized.includes('\x1b')
     ? createTokenizer().feed(normalized).filter(token => token.type === 'text').map(token => token.value).join('')
     : normalized
