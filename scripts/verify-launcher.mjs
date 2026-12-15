@@ -716,16 +716,37 @@ check('host entry: DSH_TUI_HOST_ENTRY=0 keeps DSH on dsh --profile too', launchC
   check('portable managed update: preserves the cache, profile and backup',
     readdirSync(emptyHome).length === 0 && existsSync(`${binary}.old`) && readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
 
+  const portableEnv = { DSH_TUI_UPDATE_MANAGED_BY: '', DSH_TUI_LANG: undefined, LC_ALL: 'en_US.UTF-8' }
+  writeFileSync(savedLangFile, JSON.stringify({ lang: 'zh' }))
+  const savedHelp = runPortable(['update', 'help'], portableEnv)
+  rmSync(savedLangFile)
+  const localeHelp = runPortable(['update', '-h'], portableEnv)
+  check('portable help follows the saved language, then the locale',
+    savedHelp.status === 0 && savedHelp.stdout.startsWith('用法：') && savedHelp.stdout.includes('/update')
+    && localeHelp.status === 0 && localeHelp.stdout.startsWith('Usage:') && localeHelp.stdout.includes('/update'))
+  const bare = runPortable(['update'], portableEnv)
+  check('portable update directs users to /update without starting a prompt',
+    bare.status === 2 && bare.stdout === '' && bare.stderr.includes('/update'))
+
   // Neither launcher may prepare a profile or delete the backup on read-only paths.
   for (const [name, launch] of [['npm', runBin], ['portable', runPortable]]) {
     const env = { ...managedEnv, DSH_TUI_UPDATE_MANAGED_BY: '', DSH_TUI_LANG: 'en' }
     const help = launch(['update', '--help'], env)
     check(`${name}: update --help prints update-specific usage`,
-      help.status === 0 && help.stdout.startsWith('Usage:') && help.stdout.includes('update [help|--help|-h]') && help.stderr === '')
+      help.status === 0 && help.stdout.startsWith('Usage:') && help.stderr === ''
+      && help.stdout.includes(name === 'npm' ? 'update [help|--help|-h]' : 'update {help|--help|-h}'))
+    const managed = { ...managedEnv, DSH_TUI_LANG: 'en' }
+    const mixed = launch(['update', '--bogus', '--help'], managed)
+    const rejected = launch(['update', '-kfixture'], managed)
+    check(`${name}: help and errors take precedence over managed update instructions`,
+      mixed.status === 0 && mixed.stdout === help.stdout && mixed.stderr === ''
+      && rejected.status === 2 && rejected.stdout === '' && rejected.stderr.includes('update --help')
+      && !rejected.stderr.includes(hint) && !rejected.stderr.includes('fixture'))
     const zh = { ...env, DSH_TUI_LANG: 'zh' }
+    const zhInvalid = launch(['update', '-kfixture'], zh)
     check(`${name}: Chinese update diagnostics do not quote attached values`,
       launch(['update', '-h'], zh).stdout.startsWith('用法：')
-      && /[\u4e00-\u9fff]/.test(launch(['update', '-kfixture'], zh).stderr))
+      && zhInvalid.status === 2 && /[\u4e00-\u9fff]/.test(zhInvalid.stderr) && !zhInvalid.stderr.includes('fixture'))
     const attached = launch(['update', '-kfixture'], env)
     check(`${name}: rejected short options never echo an attached value`,
       attached.status === 2 && attached.stderr.includes('update --help') && !/fixture|[\u4e00-\u9fff]/.test(attached.stderr))
@@ -736,7 +757,8 @@ check('host entry: DSH_TUI_HOST_ENTRY=0 keeps DSH on dsh --profile too', launchC
     const literal = launch(['update', '--', '--help'], env)
     check(`${name}: literal --help after -- is not an option`, literal.status === 2)
     check(`${name}: read-only update arguments preserve the cache, profile and backup`,
-      readdirSync(emptyHome).length === 0 && existsSync(`${binary}.old`) && readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
+      readdirSync(emptyHome).length === 0 && stubCalls().length === 0
+      && existsSync(`${binary}.old`) && readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
   }
 
   if (isWin) {

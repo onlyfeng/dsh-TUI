@@ -95,6 +95,8 @@ The online ZIP installer targets the current DSH release and asks npm to enforce
 
 Both launchers handle `dsh-tui update --help` before preparing the runtime or removing a backup. Help before `--` takes precedence over unknown arguments. Other invalid arguments exit with code 2 without printing their values.
 
+For portable builds, run `/update` inside the TUI. A bare `dsh-tui update` prints this guidance and exits with code 2, or shows the configured manager instructions and exits with code 1. It never starts a chat. The npm launcher still supports command-line updates.
+
 Changing the UI language updates DSH badges in cached `/model` completions and the open picker without fetching routes again. Opening the picker refreshes the catalog. Badges appear on one line and fall back to English when a translation is missing.
 
 Full commands, Mermaid / LaTeX / Kitty & Sixel images (with colored half-block transcript thumbnails when graphics are unavailable), notifications, and mouse controls: [Interaction and commands](docs/interaction.en.md) · [User guide](docs/user-guide.en.md).

@@ -54,26 +54,29 @@ function updateLanguage() {
   return !locale || /^zh/i.test(locale) ? 'zh' : 'en'
 }
 
-// The portable bundle must handle these before extracting its runtime. Keep
-// argument precedence in sync with bin/dsh-tui.js (verify-launcher.mjs).
-if (cliCommand === 'update' && process.argv.length > 3) {
+// A bare update must never reach DSH as an initial prompt. Portable updates
+// run inside the TUI. Managed installations supply their own instructions.
+const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
+if (cliCommand === 'update') {
   const args = process.argv.slice(3)
+  if (args.length === 0 && updateHint) {
+    process.stderr.once('error', () => process.exit(1))
+    await new Promise(resolve => process.stderr.write(`${updateHint}\n`, resolve))
+    process.exit(1)
+  }
   const separator = args.indexOf('--')
   const options = separator < 0 ? args : args.slice(0, separator)
   const help = options.some(arg => arg === 'help' || arg === '--help' || arg === '-h')
   const zh = updateLanguage() === 'zh'
+  const guidance = zh ? '请在终端界面中输入 /update 查看更新选项。' : 'Run /update in the TUI for update options.'
+  const invalid = zh ? '参数无效。请运行 dsh-tui update --help' : 'Invalid argument. Run dsh-tui update --help'
   const message = help
-    ? `${zh ? '用法：' : 'Usage: '}dsh-tui update [help|--help|-h]`
-    : (zh ? '参数无效。请运行 dsh-tui update --help' : 'Invalid argument. Run dsh-tui update --help')
+    ? `${zh ? '用法：' : 'Usage: '}dsh-tui update {help|--help|-h}\n${guidance}`
+    : (args.length === 0 ? guidance : invalid)
   const stream = help ? process.stdout : process.stderr
   stream.once('error', () => process.exit(help ? 1 : 2))
   const error = await new Promise(resolve => stream.write(message + '\n', resolve))
   process.exit(help ? (error ? 1 : 0) : 2)
-}
-const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
-if (cliCommand === 'update' && updateHint) {
-  await new Promise(resolve => process.stderr.write(`${updateHint}\n`, resolve))
-  process.exit(1)
 }
 
 const require = createRequire(import.meta.url)
