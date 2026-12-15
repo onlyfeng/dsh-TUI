@@ -75,15 +75,22 @@ function Refresh-Path {
               [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
 }
 
-function Get-NodeVersion([string]$command = 'node') {
-  $raw = & $command --version 2>$null
+function Get-NodeVersion([string]$command) {
+  try { $raw = & $command --version 2>$null } catch { return $null }
   if ($LASTEXITCODE -ne 0 -or $raw -isnot [string]) { return $null }
   if ($raw.Trim() -cnotmatch '^v?([0-9]+[.][0-9]+[.][0-9]+)(?:[+][0-9A-Za-z-]+(?:[.][0-9A-Za-z-]+)*)?$') { return $null }
   try { return [version]$Matches[1] } catch { return $null }
 }
 
-function Test-InstallerNodeVersion($version) {
-  return ($null -ne $version) -and (($version -ge [version]'24.22.3' -and $version -lt [version]'25.0.0') -or ($version -ge [version]'26.13.1'))
+function Confirm-ShimNode([string]$directory, [string]$tool) {
+  # npm.cmd and the global package shims prefer their own sibling node.exe.
+  $sibling = Join-Path $directory 'node.exe'
+  $command = if (Test-Path -LiteralPath $sibling -PathType Leaf) { $sibling } else { 'node' }
+  $version = Get-NodeVersion $command
+  if ($null -eq $version -or !(($version -ge [version]'24.22.3' -and $version -lt [version]'25.0.0') -or $version -ge [version]'26.13.1')) {
+    Fail "$tool 使用的 Node.js 版本不兼容（$command $version），当前 DSH 需要 ^24.22.3 || >=26.13.1；请升级后重跑"
+  }
+  OK "Node.js $version ($tool)"
 }
 
 $installedPrefixFile = Join-Path $PSScriptRoot 'installed-prefix.txt'
@@ -131,12 +138,6 @@ if (-not $node) {
     Fail '请先安装 Node.js（https://nodejs.org/zh-cn 下载 LTS 版），然后重新运行 install.bat'
   }
 }
-$nv = Get-NodeVersion
-$nvText = if ($null -ne $nv) { $nv.ToString() } else { '未知' }
-if (-not (Test-InstallerNodeVersion $nv)) {
-  Fail "Node.js 版本不兼容（当前 $nvText），当前 DSH 需要 ^24.22.3 || >=26.13.1；请升级后重跑"
-}
-OK "Node.js $($nv.ToString())"
 
 # 2. pnpm（dsh profile 初始化需要 10+）
 # npm's .cmd launchers work even when PowerShell blocks unsigned .ps1 shims.
@@ -145,6 +146,7 @@ $npmCmd = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyCont
 if (-not $npmCmd) {
   Fail '未找到 npm.cmd，请重新安装包含 npm 的 Node.js 后重跑'
 }
+Confirm-ShimNode (Split-Path -Parent $npmCmd) 'npm.cmd'
 # npm writes UTF-8 even when PowerShell 5.1's console uses another code page.
 $previousEncoding = [System.Console]::OutputEncoding
 try {
@@ -155,11 +157,7 @@ try {
 if ($prefixCode -ne 0 -or -not $prefix) { Fail '无法读取 npm 全局安装目录，请检查 npm 配置后重跑' }
 $prefix = $prefix.Trim()
 if (-not $prefix) { Fail 'npm 全局安装目录为空，请检查 npm 配置后重跑' }
-# npm's .cmd shims prefer a sibling node.exe over the one found on PATH.
-$prefixNode = Join-Path $prefix 'node.exe'
-if ((Test-Path -LiteralPath $prefixNode -PathType Leaf) -and -not (Test-InstallerNodeVersion (Get-NodeVersion $prefixNode))) {
-  Fail "npm 全局目录中的 $prefixNode 不兼容，当前 DSH 需要 ^24.22.3 || >=26.13.1"
-}
+Confirm-ShimNode $prefix 'dsh.cmd'
 $pnpmPath = Join-Path $prefix 'pnpm.cmd'
 function Install-NpmPackages([string[]]$packages) {
   $npmArgs = @('install', '-g') + $packages + @('--fetch-timeout=60000', '--fetch-retries=1')
@@ -200,7 +198,7 @@ Step '安装 @deepseek-ai/dsh 与 @deepseek-harness-tui/dsh-tui（首次较慢�
 if ($prefix -match 'Program Files') {
   Warn "npm 全局目录在受保护路径（$prefix），若下面安装报权限错误，请右键 install.bat 以管理员身份运行，或执行：npm config set prefix \"\$env:APPDATA\\npm\""
 }
-Install-NpmPackages @('@deepseek-ai/dsh', '@deepseek-harness-tui/dsh-tui', '--engine-strict')
+Install-NpmPackages @('@deepseek-ai/dsh', '@deepseek-harness-tui/dsh-tui', '--engine-strict', '--force=false')
 OK 'dsh CLI 与 dsh-TUI 安装完成'
 
 # 4. 校验
@@ -296,6 +294,9 @@ need_node() {
   rest=\${v#*.}
   minor=\${rest%%.*}
   patch=\${rest#*.}
+  for component in "$major" "$minor" "$patch"; do
+    case "$component" in 0?*|??????????*) fail "Node.js 版本不兼容（$raw）" ;; esac
+  done
   if { [ "$major" -eq 24 ] && { [ "$minor" -gt 22 ] || { [ "$minor" -eq 22 ] && [ "$patch" -ge 3 ]; }; }; } ||
      { [ "$major" -ge 26 ] && { [ "$major" -gt 26 ] || [ "$minor" -gt 13 ] || { [ "$minor" -eq 13 ] && [ "$patch" -ge 1 ]; }; }; }; then
     ok "Node.js $v"
@@ -314,12 +315,12 @@ need_pnpm() {
 
 install_pkgs() {
   step '安装 @deepseek-ai/dsh 与 @deepseek-harness-tui/dsh-tui（首次较慢，请稍候）'
-  if ! npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui --engine-strict \\
+  if ! npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui --engine-strict --force=false \\
     --fetch-timeout=60000 --fetch-retries=1; then
     warn 'npm 官方源安装失败（国内网络常见），切换 npmmirror 镜像重试…'
-    npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui --engine-strict \\
+    npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui --engine-strict --force=false \\
       --registry=https://registry.npmmirror.com ||
-      fail '安装失败。可手动执行：npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui --engine-strict --registry=https://registry.npmmirror.com'
+      fail '安装失败。可手动执行：npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui --engine-strict --force=false --registry=https://registry.npmmirror.com'
   fi
   ok 'dsh CLI 与 dsh-TUI 安装完成'
 }

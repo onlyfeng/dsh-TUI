@@ -704,6 +704,8 @@ check('host entry: DSH_TUI_HOST_ENTRY=0 keeps DSH on dsh --profile too', launchC
     env: {
       ...process.env,
       ...managedEnv,
+      HOME: tmp,
+      USERPROFILE: tmp,
       DSH_TUI_STANDALONE_CACHE: join(emptyHome, 'cache'),
       DSH_TUI_STANDALONE_HOME: join(emptyHome, 'profile'),
       ...extraEnv,
@@ -719,7 +721,14 @@ check('host entry: DSH_TUI_HOST_ENTRY=0 keeps DSH on dsh --profile too', launchC
     const env = { ...managedEnv, DSH_TUI_UPDATE_MANAGED_BY: '', DSH_TUI_LANG: 'en' }
     const help = launch(['update', '--help'], env)
     check(`${name}: update --help prints update-specific usage`,
-      help.status === 0 && help.stdout.includes('update [help|--help|-h]') && help.stderr === '')
+      help.status === 0 && help.stdout.startsWith('Usage:') && help.stdout.includes('update [help|--help|-h]') && help.stderr === '')
+    const zh = { ...env, DSH_TUI_LANG: 'zh' }
+    check(`${name}: Chinese update diagnostics do not quote attached values`,
+      launch(['update', '-h'], zh).stdout.startsWith('用法：')
+      && /[\u4e00-\u9fff]/.test(launch(['update', '-kfixture'], zh).stderr))
+    const attached = launch(['update', '-kfixture'], env)
+    check(`${name}: rejected short options never echo an attached value`,
+      attached.status === 2 && attached.stderr.includes('update --help') && !/fixture|[\u4e00-\u9fff]/.test(attached.stderr))
     const invalid = launch(['update', '--bad\narg\x1b[31m'], env)
     check(`${name}: invalid update flags return a single plain diagnostic`,
       invalid.status === 2 && invalid.stdout === '' && invalid.stderr.includes('update --help')
@@ -742,6 +751,12 @@ check('host entry: DSH_TUI_HOST_ENTRY=0 keeps DSH on dsh --profile too', launchC
       const result = runPortable(args, { DSH_TUI_STANDALONE_CACHE: blockedCache })
       check(`portable managed ${command}: reaches runtime preparation with the backup intact`,
         result.status === 1 && result.stderr.includes(blockedCache) && existsSync(`${binary}.old`))
+    }
+    const unmanaged = { ...managedEnv, DSH_TUI_UPDATE_MANAGED_BY: '', DSH_TUI_STANDALONE_CACHE: blockedCache }
+    for (const [name, launch] of [['npm', runBin], ['portable', runPortable]]) {
+      writeFileSync(`${binary}.old`, 'deployment backup')
+      launch(['--version'], unmanaged)
+      check(`${name}: normal unmanaged startup removes the same backup`, !existsSync(`${binary}.old`))
     }
   }
 }

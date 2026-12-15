@@ -5,7 +5,9 @@ import { WORKING_GATE_NOTICES, type CommandCompletionNode } from '../../commands
 import type { ModelSelectionRef } from './model-selection.js'
 import { nearestLowerEffort, readEffortPref, resolveEffortDefault, writeEffortPref, STANDARD_EFFORT_LADDER } from '../../effortPrefs.js'
 import { snapshotLiveSessionEvents } from '../compat/liveSession.js'
-import { modelDisplayName } from '../model-display-name.js'
+import { modelDisplayNames } from '../model-display-name.js'
+import { modelNameFor } from '../../modelGroups.js'
+import type { LlmModelInfo as ModelRow } from '../../adapter/ports/channel-view.js'
 import { getLang, t, tOr, type I18nKey, type Lang } from '../../i18n.js'
 import { migratePresetPref, writePresetPref } from '../../presetPrefs.js'
 import { noticePresetDeprecationNow, presetDeprecation, presetDeprecationMessage } from '../../preset-deprecation.js'
@@ -296,15 +298,18 @@ export function createModelActions(
       }
     }).catch(() => undefined)
   }
-  const listModels = (): Promise<readonly LlmModelInfo[]> => {
-    if (llmRuntime === undefined) return Promise.resolve([])
-    return Promise.all(llmRuntime.listProviders().map(provider => llmRuntime.listModels(provider.id).catch(() => []))).then(lists => lists.flat().map(model => {
-      // Pickers can outlive a language change. Keep the original name and
-      // localize at display time without fetching the catalog again.
-      if (!('badge' in model) || !model.badge) return model
-      const { name, badge } = model
-      return { ...model, get name() { return modelDisplayName(name, badge) } }
+  const listModels = async (): Promise<readonly ModelRow[]> => {
+    if (llmRuntime === undefined) return []
+    const lists = await Promise.all(llmRuntime.listProviders().map(async provider => {
+      try {
+        const models = await llmRuntime.listModels(provider.id)
+        return models.map((model: LlmModelInfo & { badge?: unknown }) => {
+          const { name, badge, ...route } = model
+          return { ...route, ...modelDisplayNames(name, badge) }
+        })
+      } catch { return [] }
     }))
+    return lists.flat()
   }
   const listProviders = () => Promise.resolve(llmRuntime === undefined ? [] : llmRuntime.listProviders().map(info => ({ ...info })))
   const dropModelNodeCache = (): void => {
@@ -319,7 +324,7 @@ export function createModelActions(
       if (!owner.current() || generation !== modelNodeCache.generation) return
       modelNodeCache.nodes = list.map(model => ({
         name: `${model.provider}/${model.id}`,
-        get description() { return model.name },
+        get description() { return modelNameFor(model, getLang()) },
         ...(state.provider === model.provider && state.model === model.id ? { tag: 'current' } : {}),
       }))
       state.emit()

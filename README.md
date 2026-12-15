@@ -89,11 +89,13 @@ For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the upd
 | `/copy` · `/copy N` | Copy the latest assistant reply or count back N replies, starting at 1 |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | Side panel · toggle details · project history search · rewind · all shortcuts |
 
-The online ZIP installer checks the Node version and asks npm to enforce the engine requirements of the packages it resolves. On Windows, the installer also checks `node.exe` next to the global command shims when present.
+`/copy` counts one text reply per turn. A running turn reserves position 1, even before any text appears. Use `/copy 2` for the last completed reply while a turn is running.
 
-Both the npm and portable launchers handle `dsh-tui update --help` before preparing the runtime or removing a backup. Invalid arguments exit with code 2.
+The online ZIP installer targets the current DSH release and asks npm to enforce the engine requirements of the packages it resolves. On Windows, it checks the Node runtimes used by `npm.cmd` and the global CLI shims.
 
-When you change the UI language, `/model` updates localized DSH badges without reloading the list of routes. Badges appear on one line and fall back to English when a translation is missing.
+Both launchers handle `dsh-tui update --help` before preparing the runtime or removing a backup. Help before `--` takes precedence over unknown arguments. Other invalid arguments exit with code 2 without printing their values.
+
+Changing the UI language updates DSH badges in cached `/model` completions and the open picker without fetching routes again. Opening the picker refreshes the catalog. Badges appear on one line and fall back to English when a translation is missing.
 
 Full commands, Mermaid / LaTeX / Kitty & Sixel images (with colored half-block transcript thumbnails when graphics are unavailable), notifications, and mouse controls: [Interaction and commands](docs/interaction.en.md) · [User guide](docs/user-guide.en.md).
 

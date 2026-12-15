@@ -232,6 +232,8 @@ try {
       { name: 'reject empty Node build identifier', node: '24.22.3+a..b', code: 1, installs: 0, complete: false },
       { name: 'reject Node 26.13.0 for the current DSH CLI', node: '26.13.0', code: 1, installs: 0, complete: false },
       { name: 'reject a Node prerelease', node: '24.22.3-rc.1', code: 1, installs: 0, complete: false },
+      { name: 'reject broken node.exe beside npm.cmd', windowsOnly: true, brokenNode: 'npm', missingPnpm: true, code: 1, installs: 0, complete: false },
+      { name: 'reject broken node.exe in the global prefix', windowsOnly: true, brokenNode: 'prefix', missingPnpm: true, code: 1, installs: 0, complete: false },
       { name: 'read the real npm global prefix inside a workspace member', npmWorkspace: true },
       { name: 'accept Node 24.22.3 and keep compatible pnpm 10', node: '24.22.3', pnpm: '10.20.0' },
       { name: 'accept Node with build metadata', node: '24.22.3+vendor.1', pnpm: '10.20.0' },
@@ -299,6 +301,7 @@ if (tool === 'npm') {
     writeFileSync(config.pnpmState, config.keepOldPnpm ? config.pnpm : config.pnpmSpec.slice('pnpm@'.length))
   } else {
     assert.ok(args.includes('--engine-strict'), 'Check the actual CLI packages against the running Node version')
+    assert.ok(args.includes('--force=false'), 'Override force in user configuration')
     for (const name of ['@deepseek-ai/dsh', '@deepseek-harness-tui/dsh-tui']) {
       assert.ok(args.includes(name), 'Missing expected CLI package: ' + name)
     }
@@ -353,6 +356,7 @@ if (tool === 'npm') {
         ? `@echo off\r\n"%DSH_FIXTURE_NODE%" "%DSH_FIXTURE_DRIVER%" ${tool} "%DSH_FIXTURE_CONFIG%" %*\r\nexit /b %ERRORLEVEL%\r\n`
         : `#!/bin/sh\nexec "$DSH_FIXTURE_NODE" "$DSH_FIXTURE_DRIVER" ${tool} "$DSH_FIXTURE_CONFIG" "$@"\n`, { mode: 0o755 })
       command(join(oldBin, 'npm.cmd'), 'npm')
+      if (config.brokenNode) writeFileSync(join(config.brokenNode === 'npm' ? oldBin : prefix, 'node.exe'), 'invalid executable')
       command(join(lowerBin, 'npm.cmd'), 'old-npm')
       for (const name of ['pnpm', 'dsh', 'dsh-tui']) {
         command(join(oldBin, `${name}.cmd`), `old-${name}`)
@@ -495,8 +499,11 @@ exit $code
       { name: 'reject empty build metadata', node: '24.22.3+', ok: false },
       { name: 'reject empty metadata component', node: '24.22.3+a..b', ok: false },
       { name: 'reject non-numeric Node version cleanly', node: 'invalid', ok: false },
+      { name: 'reject oversized major', node: '9999999999999999999999.0.0', ok: false },
+      { name: 'reject oversized patch', node: '24.23.9999999999999999999999', ok: false },
       { name: 'accept Node 24.22.3', node: '24.22.3', ok: true, expectNode: '24.22.3' },
       { name: 'accept Node 26.13.1', node: '26.13.1', ok: true, expectNode: '26.13.1' },
+      ...['24.23.0', '26.14.0', '27.0.0'].map(node => ({ name: `accept Node ${node}`, node, ok: true, expectNode: node })),
       { name: 'accept Node 24.22.3 with hyphenated build metadata', node: '24.22.3+dfsg-1', ok: true, expectNode: '24.22.3' },
     ]
     for (const [index, fixture] of fixtures.entries()) {
@@ -509,7 +516,7 @@ exit $code
       writeFileSync(npmLog, '')
       writeFileSync(join(fakeBin, 'node'), `#!/bin/sh\necho ${JSON.stringify('v' + fixture.node)}\n`, { mode: 0o755 })
       writeFileSync(join(fakeBin, 'pnpm'), '#!/bin/sh\necho 11.21.0\n', { mode: 0o755 })
-      writeFileSync(join(fakeBin, 'npm'), '#!/bin/sh\necho "$*" >> npm.log\n', { mode: 0o755 })
+      writeFileSync(join(fakeBin, 'npm'), '#!/bin/sh\nprintf "%s\\n" "$@" >> npm.log\n', { mode: 0o755 })
       writeFileSync(join(fakeBin, 'dsh-tui'), '#!/bin/sh\necho 0.21.2\n', { mode: 0o755 })
       const run = spawnSync('/bin/sh', [shPath], {
         cwd: flowDir,
@@ -527,13 +534,12 @@ exit $code
       const problems = [
         run.error && String(run.error),
         run.status !== (fixture.ok ? 0 : 1) && `exit ${run.status}, expected ${fixture.ok ? 0 : 1}`,
-        fixture.ok && npmCalls.length !== 1 && `expected 1 npm install call, got ${npmCalls.length}`,
-        fixture.ok && !npmCalls[0]?.includes('--engine-strict') && 'missing npm engine check',
-        fixture.ok && (!npmCalls[0]?.includes('@deepseek-ai/dsh') || !npmCalls[0]?.includes('@deepseek-harness-tui/dsh-tui')) && `unexpected npm args: ${npmCalls[0] ?? 'none'}`,
+        fixture.ok && npmCalls.filter(arg => arg === 'install').length !== 1 && 'expected one npm install',
+        fixture.ok && !['-g', '--engine-strict', '--force=false', '@deepseek-ai/dsh', '@deepseek-harness-tui/dsh-tui'].every(arg => npmCalls.includes(arg)) && `unexpected npm args: ${npmCalls.join(' ')}`,
         fixture.ok && !output.includes(`[OK] Node.js ${fixture.expectNode}`) && `missing OK version ${fixture.expectNode}`,
         !fixture.ok && npmCalls.length !== 0 && `rejected Node still invoked npm (${npmCalls.length})`,
         !fixture.ok && output.includes('安装完成') && 'false success message on rejected Node',
-        !fixture.ok && /integer|syntax error|unary operator/i.test(output) && 'shell parser error leaked to output',
+        !fixture.ok && /integer|illegal number|syntax error|unary operator/i.test(output) && 'shell parser error leaked to output',
         fixture.expectText && !output.includes(fixture.expectText) && `missing expected text ${fixture.expectText}`,
       ].filter(Boolean)
       if (problems.length) fail(`install.sh: ${fixture.name}`, `${problems.join('; ')} (${clip(output, 400)})`, 'N/A')

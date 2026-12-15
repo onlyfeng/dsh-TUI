@@ -239,7 +239,7 @@ for (const alias of ['version', '--version', '-v']) {
     const r = run(['update', bad], { DSH_HOME: home })
     check(
       `update ${bad} 拒绝未知参数并退出 2（不自行启动升级）`,
-      r.status === 2 && r.stderr.includes('不接受参数') && r.stderr.includes(bad) && r.stdout === '' && !existsSync(home),
+      r.status === 2 && r.stderr.includes('不接受参数') && !r.stderr.includes(bad) && r.stdout === '' && !existsSync(home),
       `status=${r.status} stderr=${r.stderr}`,
     )
   }

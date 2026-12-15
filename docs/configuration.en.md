@@ -71,10 +71,14 @@ this override back to the per-route choice. Only a lower composition layer
 
 The TUI uses DSH's tools, authentication, cancellation and persisted results;
 it does not make an additional model request. Older hosts and compositions
-without the API plugin omit these new settings. The model list appends the
-host-reported `badge` text to a model's display name (currently `1214` for
-`DeepSeek-V4.1-Flash`); models without a host badge keep their plain name.
-Route IDs stay unchanged.
+without the API plugin omit these new settings.
+
+## Model badges
+
+On newer hosts that report a `badge`, `/model` shows it after the display name,
+as in `DeepSeek-V4.1-Flash 1214`. The picker uses the UI language, then English.
+It shows the plain name when neither has usable text or the host supplies no badge.
+Changing languages updates the open list and leaves route IDs unchanged.
 
 ## Official request metadata and feedback reporting
 
