@@ -93,6 +93,8 @@ for (const name of manifestFiles) {
   declarations.push(...manifests.map(manifest => ({ name, manifest, multiple: Array.isArray(source) })))
 }
 const builtinBackends = backends.filter(entry => !entry.custom)
+check('every backend manifest directory contributes a declaration',
+  JSON.stringify(declarations.map(({ name }) => name).filter((name, index, all) => all.indexOf(name) === index)) === JSON.stringify(manifestFiles), manifestFiles)
 check('one registered entry per backend declaration (including protocol instances)',
   JSON.stringify(builtinBackends.slice(1).map(entry => entry.id)) === JSON.stringify(declarations.map(({ manifest }) => manifest.id)))
 check('built-in ACP presets carry acp: true (and not custom); other built-ins leave both unset',
