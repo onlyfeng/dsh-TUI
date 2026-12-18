@@ -68,6 +68,36 @@ check('a row without backend is no pin', configuredBackend('x', patch) === undef
 writeFileSync(patch, '- id: dsh-tui\n  config:\n    backend: ghost-backend\n')
 check('a row naming an uninstalled backend is no pin', configuredBackend('x', patch) === undefined)
 
+// ── Stage 1 ACP presets & custom ACP backends ─────────────────────────
+for (const preset of ['acp-agy', 'acp-opencode', 'acp-gemini', 'acp-qwen', 'acp-pi'] as const) {
+  check(`Stage 1 allows built-in ACP preset ${preset} via DSH_TUI_BACKEND`,
+    entryKernel({ DSH_TUI_BACKEND: preset }, { memoryFile: noMemory }) === preset)
+}
+const acpMemory = join(root, 'kernel-acp.json')
+writeFileSync(acpMemory, JSON.stringify({ backend: 'acp-pi' }))
+check('Stage 1 allows built-in ACP preset via kernel.json',
+  entryKernel({}, { memoryFile: acpMemory }) === 'acp-pi')
+writeFileSync(patch, '- id: dsh-tui\n  config:\n    backend: acp-gemini\n')
+check('Stage 1 allows built-in ACP preset in profile patch',
+  configuredBackend('x', patch) === 'acp-gemini')
+
+const customAcpFile = join(root, 'acp-backends.json')
+writeFileSync(customAcpFile, JSON.stringify({
+  version: 1,
+  backends: [{ id: 'my-custom-acp', label: 'My Custom ACP', command: 'node', args: ['-v'] }],
+}))
+const customMemory = join(root, 'kernel-custom.json')
+writeFileSync(customMemory, JSON.stringify({ backend: 'my-custom-acp' }))
+check('Stage 1 allows configured custom ACP id via DSH_TUI_BACKEND',
+  entryKernel({ DSH_TUI_BACKEND: 'my-custom-acp' }, { memoryFile: noMemory, customAcpFile }) === 'my-custom-acp')
+check('Stage 1 allows configured custom ACP id via kernel.json',
+  entryKernel({}, { memoryFile: customMemory, customAcpFile }) === 'my-custom-acp')
+writeFileSync(patch, '- id: dsh-tui\n  config:\n    backend: my-custom-acp\n')
+check('Stage 1 allows configured custom ACP id in profile patch',
+  configuredBackend('x', patch, customAcpFile) === 'my-custom-acp')
+check('Stage 1 still routes unregistered ghost-backend to dsh alongside custom ACP config',
+  entryKernel({ DSH_TUI_BACKEND: 'ghost-backend' }, { memoryFile: customMemory, customAcpFile }) === 'dsh')
+
 // ── restartArgv ───────────────────────────────────────────────────────
 const entry = '/pkg/lib/types/dsh-adapter/host-entry.js'
 const dshArgv = ['/node', '/dsh/lib/bin.js', '--profile', 'dsh-tui', '--', '--resume', 'abc', 'foo']
@@ -103,7 +133,7 @@ const binDir = (name: string): string => {
   mkdirSync(dir, { recursive: true })
   return dir
 }
-const located = (dir: string, env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = 'linux') => findHostDsh({ PATH: dir, ...env }, platform)
+const located = (dir: string, env: NodeJS.ProcessEnv = {}, platform: NodeJS.Platform = process.platform) => findHostDsh({ PATH: dir, ...env }, platform)
 const linkDir = (target: string, path: string): void => {
   symlinkSync(target, path, process.platform === 'win32' ? 'junction' : 'dir')
 }
@@ -187,7 +217,7 @@ if (voltaLinked) {
 }
 const nothing = located(binDir('empty-bin'))
 check('no dsh on PATH: no host, with the reason', 'reason' in nothing && nothing.reason === 'no dsh on PATH', nothing)
-check('the first dsh on PATH decides (a non-host first hides a host later)', 'reason' in findHostDsh({ PATH: [otherBin, npmBin].join(delimiter) }, 'linux'))
+check('the first dsh on PATH decides (a non-host first hides a host later)', 'reason' in findHostDsh({ PATH: [otherBin, npmBin].join(delimiter) }, process.platform))
 
 // ── win32 launcher paths (expansion only: no Windows file system here) ─
 const npmPrefix = 'C:\\Users\\me\\AppData\\Roaming\\npm'
