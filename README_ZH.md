@@ -21,10 +21,10 @@
 ## 快速开始
 
 - **Windows 一键安装（x64）**：从 [Releases](https://github.com/ccch1mneyyy/dsh-TUI/releases) 下载 `dsh-tui-setup-win-x64.exe` 双击运行——免管理员、全离线，内置 Node 与 DSH。
-- **命令行安装**（当前 DSH 需 Node `^24.22.3 || >=26.13.1`，pnpm ≥10）：
+- **命令行安装**（Node `^24.22.3 || >=26.13.1`，pnpm ≥10）：下方 npm 发布版最高支持 DSH `0.3.0-rc.2`。使用 `0.3.0-rc.5` 请从本分支源码构建。
 
 ```sh
-npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui
+npm install -g @deepseek-ai/dsh@0.3.0-rc.2 @deepseek-harness-tui/dsh-tui@0.21.3
 dsh-tui   # 或短别名 dst
 ```
 

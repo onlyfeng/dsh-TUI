@@ -108,11 +108,12 @@ for (const version of hostLine) {
   }
 }
 
-// Release-line continuity: docs/contributing.md requires a new peer range to keep
-// the previous validated line's highest published version. Users on that line
-// take the previous TUI release, so dropping it makes the official manager
-// preflight reject the update they are supposed to take. The validated list is
-// oldest-first, so the entry before the primary is that line's highest.
+// TUI 0.21.3 shipped against rc.2. A multi-RC bump makes the previous
+// validated entry alone insufficient to check the upgrade path.
+for (const version of ['0.3.0-rc.2', '0.3.0-rc.3', '0.3.0-rc.4', '0.3.0-rc.5']) {
+  if (!hostLine.includes(version)) failures.push(`dsh-app-boot peer must retain ${version} for release-line continuity`)
+}
+
 const previousValidated: string | undefined = UPSTREAM_VALIDATED_VERSIONS[UPSTREAM_VALIDATED_VERSIONS.length - 2]
 if (previousValidated === undefined) {
   failures.push('UPSTREAM_VALIDATED_VERSIONS needs at least two lines to enforce release-line continuity')

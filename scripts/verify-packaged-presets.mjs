@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { parse } from 'yaml'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
+import { interpolate } from '@deepseek-ai/cordis-plugin-loader'
 import { ensurePackagedPresets, packagedPresetRoot } from '../lib/types/dsh-adapter/packaged-presets.js'
 
 const workspace = new URL('..', import.meta.url)
@@ -21,8 +22,24 @@ try {
   ])
 
   const installed = await readFile(join(dshHome, '.agent-presets', 'liangshen', 'agent.cordis.yml'), 'utf8')
-  assert.deepEqual(parse(installed, { logLevel: 'silent' }),
-    parse(await readFile(join(packagedRoot, 'liangshen', 'agent.cordis.yml'), 'utf8'), { logLevel: 'silent' }))
+  const rows = parseEntryYaml(installed)
+  assert.deepEqual(rows, parseEntryYaml(await readFile(join(packagedRoot, 'liangshen', 'agent.cordis.yml'), 'utf8')))
+
+  const delegation = rows.find(row => row.id === 'delegation').config
+  const control = delegation.find(row => row.id === 'tool-subagent-control')
+  const list = delegation.find(row => row.id === 'tool-subagent-list-agents')
+  assert.equal(control.name, '@deepseek-ai/dsh-tool-subagent-control')
+  assert.equal(control.disabled, undefined)
+  assert.equal(list.name, `${control.name}/list-agents`)
+  assert.equal(interpolate({ baseUrl: import.meta.url }, list.disabled), true,
+    'the installed control plugin already registers list_agents')
+
+  const legacy = join(temporary, 'node_modules', control.name)
+  await mkdir(legacy, { recursive: true })
+  await writeFile(join(legacy, 'package.json'), JSON.stringify({ exports: { './list-agents': './list-agents.js' } }))
+  await writeFile(join(legacy, 'list-agents.js'), 'export {}\n')
+  assert.equal(interpolate({ baseUrl: pathToFileURL(join(temporary, 'cordis.yml')).href }, list.disabled), false,
+    'older control plugins need the separate list_agents entry')
 
   const conflictingHome = join(temporary, 'conflicting-home')
   const conflictingPreset = join(conflictingHome, '.agent-presets', 'liangshen')

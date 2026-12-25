@@ -345,6 +345,12 @@
 
     - id: tool-subagent-list-agents
       name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+      # Newer hosts register list_agents in the control plugin itself.
+      disabled: !!js >-
+        (() => {
+          const require = process.getBuiltinModule('node:module').createRequire(ctx.baseUrl)
+          try { require.resolve('@deepseek-ai/dsh-tool-subagent-control/list-agents'); return false } catch { return true }
+        })()
 
     - id: tool-subagent
       name: '@deepseek-ai/dsh-tool-subagent'

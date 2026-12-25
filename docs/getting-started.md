@@ -5,7 +5,7 @@
 ## Windows 首次使用
 
 1. 打开 [Releases](https://github.com/ccch1mneyyy/dsh-TUI/releases)，从同一版本的附件下载。优先选 `dsh-tui-setup-win-x64.exe`：双击安装，完成页启动，无需预装 Node、pnpm 或 DSH。
-2. 如果该版本还没有 EXE，下载 `dsh-tui-setup.zip`，右键“全部解压”，再双击文件夹里的 `install.bat`。这是联网安装：缺少 Node.js 时，脚本会尝试通过 `winget` 安装；如果没有 `winget`，需先手动安装 [Node.js](https://nodejs.org/zh-cn)。当前官方 DSH CLI（npm `latest`）需要 Node.js `^24.22.3 || >=26.13.1`；已有版本不满足时，需升级后重跑。不要直接在压缩包预览窗口里运行。
+2. 如果该版本还没有 EXE，下载 `dsh-tui-setup.zip`，右键“全部解压”，再双击文件夹里的 `install.bat`。这是联网安装：缺少 Node.js 时，脚本会尝试通过 `winget` 安装；如果没有 `winget`，需先手动安装 [Node.js](https://nodejs.org/zh-cn)。例如，DSH CLI `0.3.0-rc.5` 需要 Node.js `^24.22.3 || >=26.13.1`；已有版本不满足时，需升级后重跑。不要直接在压缩包预览窗口里运行。
 3. 脚本安装时可粘贴 DeepSeek API Key（输入隐藏，保存后本次启动即可使用），也可直接回车跳过。安装完成按 Enter 启动，输入 N 则稍后再开。
 4. 进入界面后，用 `/provider` 添加模型提供方，或 `/login` 登录支持的账号，再用 `/model` 选择可用模型。输入“你好，请简单介绍一下你能做什么”，收到回复后即完成第一次使用。登录与模型请求需要网络和相应账号。
 5. EXE 安装后使用所创建的快捷方式；脚本整合包请保留解压后的文件夹，以后双击 `启动 dsh-tui.bat`，它会使用本次安装的版本。要让 Agent 在某个项目中工作，可在该项目文件夹打开 PowerShell，运行此启动文件的完整路径，例如 `& 'C:\Tools\dsh-tui-setup\启动 dsh-tui.bat'`（替换为实际解压路径）。
@@ -16,7 +16,7 @@
 
 ## 前置条件
 
-- 主验证线 DSH `0.3.0-rc.2`（npm `latest` / `next` 标签）需要 Node.js `^24.22.3 || >=26.13.1`；仍受支持的 `0.2.2` 线需要 Node.js `>=24.9.0`，`/update` 不会把引擎升到当前 Node 跑不了的版本。CI 使用 Node 24；TUI 包自身保留 `^22.19 || >=24`，用于更早的受支持宿主。
+- 本分支源码构建的 TUI 主要验证 DSH `0.3.0-rc.5`，仍兼容 `0.3.0-rc.4` 等旧版。`0.3.0-rc.5` 需要 Node.js `^24.22.3 || >=26.13.1`；仍受支持的 `0.2.2` 线需要 Node.js `>=24.9.0`，`/update` 不会把引擎升到当前 Node 跑不了的版本。CI 使用 Node 24；TUI 包自身保留 `^22.19 || >=24`，用于更早的受支持宿主。
 - 官方 DeepSeek Harness CLI：`@deepseek-ai/dsh`。
 - `pnpm` **10 或更高**（CI 使用 11）。`dsh plugin` 把 profile 内的包安装
   交给 pnpm；pnpm 9 的传递依赖提升行为不同，会让 `dsh-working-activity`
@@ -44,7 +44,9 @@ $env:DEEPSEEK_API_KEY = 'your-key'
 
 ## 安装
 
-`dsh-tui@0.21.3` 支持 DSH `0.3.0-rc.2`。若继续使用 npm 发布的 `dsh-tui@0.21.2`，
+以下命令安装 npm 发布版 `dsh-tui@0.21.3`，不是本分支的源码构建。该发布版声明的 `dsh-app-boot` peer 范围最高为 `0.3.0-rc.2`，请搭配同版本 DSH。
+
+若继续使用 npm 发布的 `dsh-tui@0.21.2`，
 请在下面的安装命令中同时指定 `@deepseek-harness-tui/dsh-tui@0.21.2` 和该版支持的最高引擎版本
 `@deepseek-ai/dsh@0.3.0-rc.1`。手动添加 profile 时请运行
 `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.2`。`sh install.sh` 没有指定版本，需固定版本时请跳过这一步。
@@ -54,7 +56,7 @@ $env:DEEPSEEK_API_KEY = 'your-key'
 
 ```sh
 # 官方 CLI + 本插件
-npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui
+npm install -g @deepseek-ai/dsh@0.3.0-rc.2 @deepseek-harness-tui/dsh-tui@0.21.3
 
 # pnpm 未安装时任选一种方式（首次启动自动初始化 profile 时需要）
 npm install -g pnpm
@@ -67,17 +69,17 @@ dsh-tui
 手工分步（等价）：
 
 ```sh
-npm install -g @deepseek-ai/dsh
+npm install -g @deepseek-ai/dsh@0.3.0-rc.2
 
 # pnpm 未安装时任选一种方式
 npm install -g pnpm
 # 或：corepack enable pnpm
 
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3
 dsh --profile dsh-tui   # 或 dsh-tui
 ```
 
-从仓库检出运行时，也可以执行：
+仅在无需固定 npm 版本时，才可从仓库执行：
 
 ```sh
 sh install.sh
@@ -97,7 +99,7 @@ sh install.sh
 执行以下命令创建新 profile：
 
 ```sh
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3
 dsh --profile dsh-tui
 ```
 
@@ -289,17 +291,17 @@ pnpm 轮换全局安装组后，直接 DSH 启动路径会重新解析并探测�
 适配、不降级；版本尚未发布时只提示等待）：
 
 ```sh
-# 只对齐 TUI
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@latest
-# 先确认已安装的 TUI 和 Node.js 均支持 DSH 0.3.0-rc.2，再对齐引擎
+# 以 npm 发布版为例，不适用于源码构建
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3
+# 先确认已安装的 TUI 和 Node.js 均支持目标引擎，再对齐引擎
 npm install -g @deepseek-ai/dsh@0.3.0-rc.2
 # 或（pnpm 全局布局；先确认 dsh 所在全局组只有它自己，
 # 否则单包安装会替换整组并移除同组其他命令）
 pnpm add -g @deepseek-ai/dsh@0.3.0-rc.2
 # 对齐全局启动器
-npm install -g --legacy-peer-deps @deepseek-harness-tui/dsh-tui@latest
+npm install -g --legacy-peer-deps @deepseek-harness-tui/dsh-tui@0.21.3
 # 或（确认 pnpm 全局组内只有本包时；刚发布的版本见下面「pnpm 延迟」一条）
-pnpm add -g --config.auto-install-peers=false @deepseek-harness-tui/dsh-tui@latest
+pnpm add -g --config.auto-install-peers=false @deepseek-harness-tui/dsh-tui@0.21.3
 ```
 
 通过全局 `dsh-tui` 命令启动时，Launcher 会在 `/update` 成功后自动对齐，且只操作
@@ -501,7 +503,7 @@ Git URL（如 `https://github.com/ccch1mneyyy/dsh-TUI`）安装不受支持，�
 请安装 registry 包：
 
 ```sh
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3
 ```
 
 ### `dsh-tui requires an interactive terminal`
