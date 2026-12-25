@@ -5,7 +5,7 @@
 ## Windows first use
 
 1. Open [Releases](https://github.com/ccch1mneyyy/dsh-TUI/releases) and use assets from the same release. Prefer `dsh-tui-setup-win-x64.exe`: run it and launch from the completion page. Node, pnpm and DSH do not need to be installed beforehand.
-2. If that release has no EXE yet, download `dsh-tui-setup.zip`, choose **Extract All**, and double-click `install.bat` inside the extracted folder. This installation uses the internet. If Node.js is missing, the script tries to install it through `winget`; without `winget`, install [Node.js](https://nodejs.org/en) manually first. The current official DSH CLI (npm `latest`) requires Node.js `^24.22.3 || >=26.13.1`; upgrade an incompatible Node.js before rerunning the installer. Do not run it from the ZIP preview.
+2. If that release has no EXE yet, download `dsh-tui-setup.zip`, choose **Extract All**, and double-click `install.bat` inside the extracted folder. This installation uses the internet. If Node.js is missing, the script tries to install it through `winget`; without `winget`, install [Node.js](https://nodejs.org/en) manually first. For example, DSH CLI `0.3.0-rc.5` requires Node.js `^24.22.3 || >=26.13.1`; upgrade an incompatible Node.js before rerunning the installer. Do not run it from the ZIP preview.
 3. The script can save a DeepSeek API key with hidden input and make it available to this launch immediately. Press Enter to skip the key. When installation completes, press Enter to launch, or enter N to launch later.
 4. In the TUI, use `/provider` to add a model provider or `/login` to sign in to a supported account, then choose an available model with `/model`. Send “Hello, briefly introduce what you can help me with.” Receiving a reply completes first use. Authentication and model requests require a network connection and an appropriate account.
 5. Use the shortcuts created by the EXE installer. For the script bundle, keep the extracted folder and double-click `启动 dsh-tui.bat` to use the version installed by this bundle. To work in a particular project, open PowerShell in that project folder and run this launcher's full path, for example `& 'C:\Tools\dsh-tui-setup\启动 dsh-tui.bat'` (replace it with your extracted path).
@@ -16,7 +16,7 @@ The prerequisites below apply to command-line installation. The EXE includes its
 
 ## Prerequisites
 
-- The primary validated DSH `0.3.0-rc.2` (npm `latest` / `next` tags) needs Node.js `^24.22.3 || >=26.13.1`; the still-supported `0.2.2` line needs Node.js `>=24.9.0`, and `/update` never moves the engine to a release the current Node cannot run. CI uses Node 24. The TUI package itself retains `^22.19 || >=24` for older supported hosts.
+- The TUI built from this branch is tested primarily against DSH `0.3.0-rc.5` and still supports older releases including `0.3.0-rc.4`. DSH `0.3.0-rc.5` needs Node.js `^24.22.3 || >=26.13.1`; the still-supported `0.2.2` line needs Node.js `>=24.9.0`, and `/update` never moves the engine to a release the current Node cannot run. CI uses Node 24. The TUI package itself retains `^22.19 || >=24` for older supported hosts.
 - The official DeepSeek Harness CLI: `@deepseek-ai/dsh`.
 - `pnpm` **10 or newer** (CI uses 11). `dsh plugin` delegates profile
   installation to pnpm; pnpm 9 hoists transitive dependencies differently,
@@ -51,7 +51,9 @@ do this" path. A normal profile launch reads the environment variable directly w
 
 ## Install
 
-`dsh-tui@0.21.3` supports DSH `0.3.0-rc.2`. If you keep the npm release `dsh-tui@0.21.2`,
+The commands below install the npm release `dsh-tui@0.21.3`, not a build of this branch. Its `dsh-app-boot` peer range ends at `0.3.0-rc.2`, so use that DSH version.
+
+If you keep the npm release `dsh-tui@0.21.2`,
 pin both `@deepseek-harness-tui/dsh-tui@0.21.2` and its highest supported engine version,
 `@deepseek-ai/dsh@0.3.0-rc.1`, in the commands below. To keep the profile pinned, run
 `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.2` and skip `sh install.sh`, which leaves the version unspecified.
@@ -60,16 +62,16 @@ If Node.js meets `>=24.9.0` but falls outside the primary range, use
 
 ```sh
 # Install the official CLI
-npm install -g @deepseek-ai/dsh
+npm install -g @deepseek-ai/dsh@0.3.0-rc.2
 
 # Install pnpm if needed (or use: corepack enable pnpm)
 npm install -g pnpm
 
 # Add the scoped package to the dsh-tui profile
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3
 ```
 
-From a checkout, the repository helper wraps the profile command:
+For an unpinned npm install only, the repository helper wraps the profile command:
 
 ```sh
 sh install.sh
@@ -89,7 +91,7 @@ The current identity is `@deepseek-harness-tui/dsh-tui` in a `dsh-tui` profile,
 using only `DSH_TUI_*` variables and `~/.dsh-tui`. Create the new profile with:
 
 ```sh
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3
 dsh --profile dsh-tui
 ```
 
@@ -335,17 +337,17 @@ run; an above-range engine only asks you to wait for a TUI release and never to
 downgrade; for an unpublished release it only asks you to wait):
 
 ```sh
-# TUI only
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@latest
-# Run the engine commands only if your installed TUI and Node.js both support DSH 0.3.0-rc.2.
+# Example for the npm release, not a source build
+dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.21.3
+# Check that your TUI and Node.js support the target engine before installing it.
 npm install -g @deepseek-ai/dsh@0.3.0-rc.2
 # or, for a pnpm global layout (first confirm the global group holds dsh
 # alone; a one-package install replaces the whole group and its other commands):
 pnpm add -g @deepseek-ai/dsh@0.3.0-rc.2
 # global launcher
-npm install -g --legacy-peer-deps @deepseek-harness-tui/dsh-tui@latest
+npm install -g --legacy-peer-deps @deepseek-harness-tui/dsh-tui@0.21.3
 # or, only after confirming the pnpm global group contains this package alone:
-pnpm add -g --config.auto-install-peers=false @deepseek-harness-tui/dsh-tui@latest
+pnpm add -g --config.auto-install-peers=false @deepseek-harness-tui/dsh-tui@0.21.3
 ```
 
 When you launch through the global `dsh-tui` command, the launcher is aligned

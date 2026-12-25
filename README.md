@@ -20,10 +20,10 @@
 ## Quick Start
 
 - **Windows one-click installer (x64)**: download `dsh-tui-setup-win-x64.exe` from [Releases](https://github.com/ccch1mneyyy/dsh-TUI/releases) — per-user, no admin, fully offline, with Node and DSH bundled.
-- **CLI install** (Node `^24.22.3 || >=26.13.1` for current DSH, pnpm ≥10):
+- **CLI install** (Node `^24.22.3 || >=26.13.1`, pnpm ≥10): the npm release below supports DSH through `0.3.0-rc.2`. Build this branch from source for `0.3.0-rc.5`.
 
 ```sh
-npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui
+npm install -g @deepseek-ai/dsh@0.3.0-rc.2 @deepseek-harness-tui/dsh-tui@0.21.3
 dsh-tui   # or short alias: dst
 ```
 
