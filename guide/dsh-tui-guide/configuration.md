@@ -61,13 +61,9 @@ Profile 启动按顺序叠加：
 ```
 
 TUI 沿用 DSH 的工具、鉴权、取消和结果持久化，不额外发起模型请求；旧宿主或未加载
-API 插件的组合不显示这些新增设置。
-
-## 模型列表标记
-
-新宿主提供 `badge` 时，`/model` 会在模型名后显示标记，例如 `DeepSeek-V4.1-Flash 1214`。
-标记优先使用当前界面语言，缺少可用译文时回退到英文。两者都没有可用文本或宿主不提供标记时，
-只显示原名。切换语言会更新已打开的列表，路由 ID 保持不变。
+API 插件的组合不显示这些新增设置。模型列表按宿主报告的模型 `badge` 文本追加展示
+标记（例如 `DeepSeek-V4.1-Flash` 当前显示 `1214`）；宿主未提供 `badge` 时不加后缀，
+路由 ID 不变。
 
 ## 官方请求元数据与反馈上报
 
@@ -235,11 +231,11 @@ DeepSeek 品牌下，开启标题图形（`whale`）时，`companion.skin` 与�
 
 | ID | 名称 | 能力 |
 | --- | --- | --- |
-| `standard` | 标准模式（默认） | 编辑、Shell、检索、Skills、计划、Goals、子代理与工作流 |
+| `standard` | 标准模式（默认） | 编辑、Shell、检索、Skills、计划、Goals 与子代理 |
 | `ptc`（0.1.2）/ `code`（旧 0.1.1） | PTC 模式 | 标准能力，加 PTC SDK 呈现工具，可用 TypeScript 组合多步操作；两个名字可跨版本兼容解析 |
-| `minimal` | 极简模式 | 内核 Agent 预设：只暴露一个持久 shell 工具（POSIX 为 bash，Windows 为 pwsh），不带 compaction、计划模式与运行时上下文。`str_replace_editor` 自 0.1.3-alpha.2 起是 opt-in，该预设不含它。代价也如实说：没有压缩、也不剪枝工具结果（长会话可能撞上下文上限，超长工具输出整段留在上下文里），`/compact` 与问卷在该预设下不可用——Help 与 `/` 补全标注「不可用」，进入/恢复该预设时提示一次 |
+| `chat` | 对话模式（DSH 0.4） | 日常对话、网页搜索与抓取、上下文压缩，不提供问卷 |
+| `minimal` | 极简模式 | 持久 Shell，DSH 0.4 增加 `read_image` 和 `/compact`，无计划模式与问卷 |
 | `cordis` | 创造模式 | 标准能力，加运行时检查与插件实验工具 |
-| `liangshen` | 梁神模式（已弃用，0.22.0 移除） | 主 Agent 与子 Agent 首轮均保持极简模式的最小工具面，首次工具调用后开放完整目录，压缩后重新锚定 |
 
 > ⚠️ 别把这里的「极简模式」和 `/settings → 外观与布局 → 极简界面`（Minimal UI，配置键 `dsh-tui.minimal`）搞混：
 > 本节的 preset 是**内核 Agent 预设**，改变的是模型能看到、能调用的工具；
@@ -249,13 +245,17 @@ DeepSeek 品牌下，开启标题图形（`whale`）时，`companion.skin` 与�
 ### 选择与切换
 
 - `/preset` 打开选择器。
+- 恢复或分支 Chat 会话要求当前宿主提供可用的 Chat 预设。
 - `/preset <id>` 直接选择；`/preset status` 查看当前状态。
 - 选择器显示的名称与描述取自 registry 声明（旧版取自 `preset.yml`）。
 - 界面语言为 `en`（`/lang en`）时，内置 preset 显示本地化的英文名称与描述。
-- 内置 preset：`standard` / `minimal` / `ptc`（旧版 `code`）/ `cordis`；`liangshen`
-  仍随包提供但已弃用，将在 0.22.0 移除。自定义 preset 原样显示。
-- 名册不再提供 `liangshen` 时，旧偏好、`DSH_TUI_PRESET` 与旧会话日志都回落到
-  `standard`（名册仍有该 id 时精确命中，行为不变）；会话日志本身不改写。
+- 内置 preset：`standard` / `chat` (DSH 0.4) / `minimal` / `ptc`（旧版 `code`）/ `cordis`；自定义 preset
+  原样显示。
+- 0.22.0 移除的旧内置 preset 不再随包提供：旧偏好、`DSH_TUI_PRESET` 与旧会话日志里
+  的对应 id 按迁移表回落到替代预设，每进程提示一次，偏好写回新值，会话日志本身
+  不改写。名册仍提供同 id（例如你自己的自定义 preset 或 profile 声明）时精确命中，
+  继续按它运行。旧版由 dsh-tui 安装到 `~/.dsh/.agent-presets/` 的托管副本在启动时
+  移到 `~/.dsh/.dsh-tui-retired-presets/`，非托管目录保持不动。
 - 空白会话可以原地切换。已产生对话的会话遵循官方 blank-only 规则：选择只
   保存为新默认值，在 `/new` 或下一次启动时生效。
 
@@ -268,34 +268,10 @@ DeepSeek 品牌下，开启标题图形（`whale`）时，`companion.skin` 与�
   仍保留真实 `code` id，历史会话日志始终不改写。
 - 恢复旧会话时，以该会话日志记录的 preset 为准，不读取当前默认值覆盖它。
 
-### 梁神模式
-
-> ⚠️ **弃用通知**：梁神模式（`liangshen`）自 0.21.0 起弃用，将在 **0.22.0 移除**。
-> 新会话请改用 `standard`（完整能力）或 `minimal`（省上下文）；名册不再提供它时，
-> 旧偏好、`DSH_TUI_PRESET` 与旧会话日志都会回落到 `standard`，日志本身不改写。
-> 想继续使用：在 0.22.0 前先把 `presets/liangshen/` 复制到包外目录——在 0.1.7+
-> 宿主上通过 profile 声明 `@deepseek-ai/dsh-agent-preset`（指向复制出的
-> `agent.cordis.yml`，见下文「自定义 preset」；建议使用新 id，0.21 期间沿用
-> `liangshen` id 仍会显示弃用提示），在旧版目录宿主（`< 0.1.7`）上放到
-> `~/.dsh/.agent-presets/<自己的名字>/`（目录名即 preset id，marker 可删；旧版
-> 托管副本计划在 0.22.0 升级时备份到 `~/.dsh/.dsh-tui-retired-presets/`）。
-> 移除条件可判定：`package.json` 达到 0.22.0 且包内仍注册 `liangshen` 时
-> `pnpm verify:preset-deprecation` 直接失败。
-
-- 梁神模式随 dsh-tui 包发布，0.1.7 启动时注册到官方 registry，已有同名 profile 声明优先。
-- 旧版安装到用户 preset 根目录；已有非托管目录不会被覆盖。
-- Windows 首轮 `bash` 通过自动发现的 Git Bash 执行，依次尝试：
-  - PATH 上的 `git.exe` 所在安装树（安装器/便携/Scoop 布局通用，穿透 Scoop shim）
-  - 常规安装位置与 Scoop 约定目录
-  - PATH 上的裸 `bash`（最后兜底）
-  - 始终拒绝把 System32 的 WSL 启动器当作 Git Bash
-- 环境变量 `DSH_TUI_LIANGSHEN_BASH_PATH` 可显式指定 `bash.exe` 绝对路径。
-- 设置后即为唯一候选；找不到即告警并跳过注册，首轮直接放开完整工具目录。
-
 ### Windows bash 工具（winbash）
 
 `presets/winbash.mjs` 是随包分发的 Windows `bash` 工具插件，挂载在 host 层后
-**对任意 Agent preset 生效**（与梁神模式无关、不进 `/preset` 名单）。行为对齐官方
+**对任意 Agent preset 生效**（不进 `/preset` 名单）。行为对齐官方
 `dsh-tool-bash`——官方 bash 执行器 `dsh-bash-local` 为 POSIX-only，Windows 不适用，故有此件。
 
 - 每次调用在新 shell 中执行（`bash -c`），状态不跨调用保留；`description` 必填（UI 标题）。
@@ -304,8 +280,13 @@ DeepSeek 品牌下，开启标题图形（`whale`）时，`companion.skin` 与�
 - 前台命令到超时不杀：转后台继续跑并返回 job id（`promoteOnTimeout`，可配置关闭）。
 - 非零退出以 `[exit code: N]` 标记报告，不算工具错误。
 - 无 job registry 的组合自动降级为纯前台（超时即杀），不暴露 `run_in_background`。
-- Git Bash 探测链与梁神模式相同（见上节）；环境变量 `DSH_TUI_WINBASH_BASH_PATH`
-  （兼容旧名 `DSH_TUI_LIANGSHEN_BASH_PATH`）可显式指定 `bash.exe`。
+- Git Bash 探测链：PATH 上的 `git.exe` 所在安装树（安装器/便携/Scoop 布局通用，
+  穿透 Scoop shim）→ 常规安装位置与 Scoop 约定目录 → PATH 上的裸 `bash`（最后
+  兜底）；始终拒绝把 System32 的 WSL 启动器当作 Git Bash。
+- 挂载行 `config.bashPath` 优先；未配置时环境变量 `DSH_TUI_WINBASH_BASH_PATH`
+  可显式指定 `bash.exe` 绝对路径（旧名 `DSH_TUI_LIANGSHEN_BASH_PATH` 暂保留为
+  已弃用回退，命中时会告警提示迁移）。生效的显式路径即为唯一候选，找不到即告警
+  并跳过注册。
 
 挂载：把 `presets/winbash.mjs` 复制到 profile 根目录，在 `cordis.patch.yml`
 的插件列表追加：
@@ -326,9 +307,6 @@ DeepSeek 品牌下，开启标题图形（`whale`）时，`companion.skin` 与�
 | `enableRunInBackground` | `true` | 是否暴露后台参数（需 job registry 在场） |
 | `promoteOnTimeout` | `true` | 前台超时是否转后台而非杀 |
 | `bashPath` | — | 显式指定 `bash.exe`（同环境变量） |
-
-> 与梁神模式内置的 `custom-bash` 注册同名工具 `bash`：同一 profile 只挂其一。
-> 同时使用梁神 preset 时把本行 `disabled` 置 `true`（梁神内置那份为前台版）。
 
 ### 自定义 preset
 
@@ -396,7 +374,6 @@ Profile 模式不再使用旧的 `DSH_TUI_COMPACT_RATIO`、`DSH_TUI_COMPACT_RETA
 | `DSH_TUI_HELD_INPUTS` | `/restart` 交给替身进程的排队消息文件（`~/.dsh-tui/held-inputs-<pid>-<random>.json`），替身启动时把其中的文字和图片作为暂存消息放回、启动时从 `process.env` 移除，放回为暂存消息后删除文件（就绪前退出则文件保留）；重启卡住或启动失败时会出现在打印的恢复命令里（Windows 上是 PowerShell 形式 `$env:DSH_TUI_HELD_INPUTS='…'; …`），超过 7 天没人恢复的文件会在之后某次启动时清理 |
 | `DSH_TUI_BACKEND` | 会话后端（内置 `dsh` / `claude` / `codex` / `acp-agy` / `acp-opencode` / `acp-gemini` / `acp-qwen` / `acp-pi`，或已装的插件后端），通常由 `dsh-tui --backend` 设置；未知或未注册的 ID 按 `dsh` 启动并告警（若同时带了 `--resume` 请求则报错退出，见上）；显式选择已注册 ACP 后端但缺少外部 CLI 时，启动报错 |
 | `DSH_TUI_HOST_ENTRY` | 设为 `0` 时两个内核都经 `dsh --profile` 启动（默认两个内核都从本包入口启动）。入口用不了已安装的 dsh（`PATH` 上的 `dsh` 不是 `@deepseek-ai/dsh`、启动脚本跟不进去、所需模块或导出缺失）时，DSH 启动自动回退到 `dsh --profile`，并在终端与界面里说明原因 |
-| `DSH_TUI_UPDATE_MANAGED_BY` | 外部部署工具可将其设为用户应遵循的更新说明。值非空时会停用后台更新检查，`/update` 和 `dsh-tui update` 均显示该说明。启动时发现同版本的启动器与配置目录补丁不一致，只显示说明，保留两份文件。未设置或仅含空白时使用内置更新流程 |
 | `DSH_TUI_UPDATE_LAUNCHER` | 设为 `0` 时 `/update`、`dsh-tui update` 与普通启动期自愈都跳过全局启动器对齐（钉住启动器、或排查对齐失败时用）；默认开启 |
 | `DSH_TUI_UPDATE_ENGINE` | 设为 `0` 时 `/update` 与 `dsh-tui update` 跳过全局 dsh 引擎的自动安装与升级（钉住引擎时用）；若新 TUI 的 peer 范围不支持当前引擎，升级仍会被拒绝：当前引擎**低于**范围且安装可自动执行时附引擎升级命令（安装不可自动执行时给修复指引），**高于**范围时只提示等声明支持该引擎的 dsh-tui 发布（不降级、不打印安装命令） |
 | `DSH_TUI_DSH_PM` | `npm` 或 `pnpm`，覆盖 dsh 全局安装形态的判定（异常前缀、诊断时用）；无法识别的布局仍不会被猜着写入。pnpm 布局还要求能证明所属安装组只含 `dsh`，否则只给 `pnpm list -g --depth 0` 检查指引，不用单包命令替换整组 |
@@ -451,8 +428,8 @@ Profile 模式不再使用旧的 `DSH_TUI_COMPACT_RATIO`、`DSH_TUI_COMPACT_RETA
 `dsh-auth` 插件包**。`/provider` 的添加分支提供 ChatGPT/Codex（`openai-codex`）、
 Claude（`anthropic`）、Grok（`xai`）订阅账号登录。宿主 pi-ai catalog 提供相应流程
 时还可使用 OpenAI 直连 ChatGPT 登录（`openai`，使用 OpenAI API 而非旧版 Codex
-后端）和 Meta Muse（`meta`）。本分支主验证线 DSH `0.3.0-rc.5` 的开发依赖解析到 pi-ai
-`1.9.0`，包含 Meta Muse 与 OpenAI 直连登录。`/auth status`、`/auth login [provider]`、
+后端）和 Meta Muse（`meta`）。当前主验证线 DSH `0.4.0-rc.1` 的开发依赖解析到 pi-ai
+`1.11.0`，包含 Meta Muse 与 OpenAI 直连登录。`/auth status`、`/auth login [provider]`、
 `/auth logout <provider>` 对这些 pi-ai 路由操作同一套凭据。浏览器授权会尝试自动打开页面，并在同一
 问卷中提供授权链接与手动粘贴回调 URL/代码的输入；设备码流程在轮询期间显示可复制的
 短码。无交互问卷服务的宿主会明确拒绝登录。

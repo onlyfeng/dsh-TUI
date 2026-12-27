@@ -1,6 +1,6 @@
 # DSH Agent Teams 支持设计（#1241）
 
-DSH 的 Agent Teams 在 TUI 里的适配方案与已确认的事实。本分支源码构建的 TUI 主要验证 DSH `0.3.0-rc.5`（团队服务与投影形态自 `0.2.2-rc.2` 起未变）；上游在 `0.2.2-rc.2` 把团队从实验性 bundle 改为 `dsh-base` 内置能力 + **按根会话保存的选择**，成员改用统一的具名子代理。TUI 只消费上游公开行为：不 import 团队包，投影值本地收窄，开关经 `agentTeams` 服务的方法调用。
+DSH 的 Agent Teams 在 TUI 里的适配方案与已确认的事实。跟随版本线 `0.4.0-rc.1`（团队服务与投影形态自 `0.2.2-rc.2` 起未变；0.4.0-rc.1 起 `defaultEnabled` 成为 volatile Config，TUI 侧对齐见后续改动）；上游在 `0.2.2-rc.2` 把团队从实验性 bundle 改为 `dsh-base` 内置能力 + **按根会话保存的选择**，成员改用统一的具名子代理。TUI 只消费上游公开行为：不 import 团队包，投影值本地收窄，开关经 `agentTeams` 服务的方法调用。
 
 两种上游形态**按形状探测**，不按版本门（与 [ADAPTER.md](../ADAPTER.md)「按形状探测而非版本门」一致）：
 
@@ -66,8 +66,6 @@ DSH 的 Agent Teams 在 TUI 里的适配方案与已确认的事实。本分支�
 回归：`scripts/verify-agent-teams-compat-0.2.0.ts`（每条只断言「0.2.0 输入与对应 0.2.1 输入产出相同」）。
 
 ## 历史日志与降级
-
-本节的 rc.1 和 rc.2 分别指 DSH `0.2.2-rc.1` 和 `0.2.2-rc.2`。
 
 - rc.2 的 `agentTeam` 投影只 fold `team/mode` 与 `team/task`，不再 fold `team/member`。rc.1 及更早的团队日志没有 `team/mode`，因此历史团队会话在 rc.2 上是「未启用、无 wire 成员」：任务板仍在（`enabled` 缺省按关闭，任务可见则显示只读任务板），成员改由该会话的子代理树合成；两者都没有时退回普通子代理视图，不提示「团队可用」。
 - 旧日志里成功的 spawn 仍显示为子代理行；写成员前失败、或成员写入后失败的 spawn 只留子代理行/名单痕迹，不再生成工具卡（见上）。

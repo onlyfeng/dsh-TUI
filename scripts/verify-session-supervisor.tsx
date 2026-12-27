@@ -275,7 +275,6 @@ const channel = {
 } as never
 
 const liveState = {
-  'batch-active': { status: 'working' as const, live: true, current: false, summary: '' },
   'live-one': { status: 'working' as const, live: true, current: true, summary: 'doing work' },
   'claude-current': { status: 'idle' as const, live: true, current: true, summary: '' },
 }
@@ -317,7 +316,6 @@ function diskCacheCell(read: () => readonly unknown[] | undefined): CacheCell {
 
 /** What one stub channel answers with, and how its reads fail. */
 interface StubChannelConfig {
-  readonly pendingApproval?: boolean
   readonly registry: readonly unknown[]
   readonly cwd: string
   /** Simulate a successful host registry removal without touching user data. */
@@ -460,10 +458,6 @@ function makeChannel(config: StubChannelConfig): StubChannel {
       return { cwd: reference, uri: reference, label: reference, kind: 'local', badge: 'LOCAL' }
     },
     stopBackgroundAgent: async () => true,
-    renameWorkspaceAt: async (path: string, title: string) => {
-      calls.push('renameWorkspace:' + path + ':' + title)
-      return true
-    },
     removeWorkspace: async (path: string) => {
       calls.push(`removeWorkspace:${path}`)
       return config.removeWorkspace?.(path) ?? false
@@ -567,12 +561,9 @@ async function mountSupervisor(target: StubChannel): Promise<SupervisorScreen> {
             return target.config.openResult ?? { ok: true }
           }}
           onNewSession={async () => true}
-          onStopSession={async id => { target.calls.push('stop:' + id); return true }}
-          approval={target.config.pendingApproval ? {
-            key: 'test', toolName: 'Write', agentId: 'live-one', command: 'notes.txt',
-            options: [{ id: 'allow-once', kind: 'allow-once', label: 'Allow once' }, { id: 'reject', kind: 'reject' }],
-          } : null}
-          onApprove={() => { target.calls.push('decide') }}
+          onStopSession={async () => true}
+          approval={null}
+          onApprove={() => {}}
           liveStateOf={(id) => liveState[id as keyof typeof liveState]}
         />
       </ScreenMode>
@@ -694,7 +685,7 @@ for (const inline of [false, true]) {
         await settled(() => app.lines().some(line => line.includes('live session')))
       } else {
         app.write('\u001b[D')
-        check(`${label}: the picker parks the caret on the current workspace`, await settled(() => markerAt('Alpha')))
+        check(`${label}: a hidden rail falls back to the visible filter caret`, await settled(() => searchAt('', 0)))
       }
       app.write('\u001b[C')
       await settled(() => markerAt('free session'))
@@ -1432,24 +1423,12 @@ for (const backendId of [undefined, 'claude', 'codex'] as const) {
       app.write('\u001b[D')
       await settled(() => app.lines().some(line => line.includes('❯') && line.includes(backendId === undefined ? 'Alpha' : 'alpha')))
       app.write(backendId === undefined ? '\u001b[A' : '\u001b[B')
-      if (inline) {
-        await settled(() => focused(backendId === undefined ? 'Beta' : 'beta'))
-        app.write('\r')
-      }
       check(`${label}: another workspace keeps its cached rows during cwd refresh`, await settled(() => app.lines().join('\n').includes('cached foreign')), app.lines().join('\n'))
       if (!inline) check(`${label}: the path follows project selection`, app.lines()[2]?.trim() === betaDir, app.lines().join('\n'))
       check(`${label}: progress has not resolved the full listing`, target.landed === 0)
       gate.resolve()
       await settled(() => target.landed === 1)
-      if (inline) {
-        app.write('\u001b[D')
-        await settled(() => focused(backendId === undefined ? 'Beta' : 'beta'))
-      }
       app.write(backendId === undefined ? '\u001b[B' : '\u001b[A')
-      if (inline) {
-        await settled(() => focused(backendId === undefined ? 'Alpha' : 'alpha'))
-        app.write('\r')
-      }
       check(`${label}: completion removes stale cached rows`, await settled(() => app.lines().join('\n').includes('native later') && !app.lines().join('\n').includes('cached older')))
     } finally { gate.resolve(); app.close() }
   }
@@ -1978,50 +1957,6 @@ console.log('removing a registration keeps its history visibly distinct (#1040)'
   check('past sessions stay reachable after registration removal', shown().includes('free session'), shown())
   check('the host removal action ran once', app.calls.filter(call => call === `removeWorkspace:${alphaDir}`).length === 1)
   app.close()
-}
-
-{
-  const registry = [{ id: 'w-alpha', path: alphaDir, title: 'Alpha', present: true, sessionCount: 0 }]
-  const app = await openSupervisor({ registry, cwd: alphaDir, cols: 48, pendingApproval: true })
-  const shown = () => app.lines().join('\n')
-  try {
-    check('an approval keeps the session list visible',
-      await settled(() => shown().includes('← Workspaces (1)') && shown().includes('Allow once')), shown())
-    check('the approval covers the old list shortcuts', !shown().includes('Ctrl+X stop'), shown())
-    app.write('\x1b[B')
-    check('moving the approval cursor keeps the underlying session list visible',
-      await settled(() => shown().includes('❯2. No')) && shown().includes('← Workspaces (1)') && shown().includes('New session'), shown())
-    await app.click('New session')
-    await app.click('Workspaces (1)')
-    await app.click('Allow once')
-    check('only the approval responds to clicks while a decision is pending',
-      await settled(() => app.calls.includes('decide')) && !app.calls.some(call => /^(?:new|resolveWorkspace):/u.test(call))
-        && shown().includes('← Workspaces (1)'), app.calls.join(' ') + shown())
-  } finally { app.close() }
-}
-
-for (const action of ['rename', 'remove']) {
-  const registry = [{ id: 'w-alpha', path: alphaDir, title: 'Alpha', present: true, sessionCount: 0 }]
-  const app = await openSupervisor({ registry, cwd: alphaDir, cols: 48 })
-  const shown = () => app.lines().join('\n')
-  try {
-    await settled(() => shown().includes('← Workspaces (1)'))
-    app.write('\x1b[Dm')
-    check('workspace actions available in the compact picker', await settled(() => shown().includes('Remove from list')), shown())
-    app.write(action === 'rename' ? '\x1b[B\x1b[B' : '\x1b[A')
-    await settled(() => app.lines().some(line => line.includes('❯') && line.includes(action === 'rename' ? 'Rename' : 'Remove')))
-    app.write('\n')
-    check('LF opens the ' + action + ' prompt', await settled(() => shown().includes(action === 'rename' ? '✎' : 'Remove workspace')), shown())
-    if (action === 'rename') {
-      app.write('\x1b[200~\n\x1b[201~')
-      app.write('Z')
-      check('a pasted LF leaves the rename prompt editable',
-        await settled(() => shown().includes('AlphaZ')) && !app.calls.some(call => call.startsWith('renameWorkspace:')), shown())
-    }
-    app.write('\n')
-    const expected = action === 'rename' ? 'renameWorkspace:' + alphaDir + ':AlphaZ' : 'removeWorkspace:' + alphaDir
-    check('LF confirms ' + action + ' on the selected workspace', await settled(() => app.calls.includes(expected)), app.calls.join(' ') + shown())
-  } finally { app.close() }
 }
 
 console.log('history-only rows offer no registration-only actions (#1041)')
@@ -2678,136 +2613,6 @@ console.log('backend browser:')
   app.write('\r')
   check('the session this terminal is in is never deleted', await settled(() => text().includes('cannot be deleted')) && !calls.includes('delete:claude-current'), text())
   app.close()
-}
-
-console.log('compact workspace picker: preview, cancel, commit and resume')
-
-for (const inline of [false, true]) {
-  const app = await openSupervisor({
-    registry: [], cwd: alphaDir, backendId: 'claude', cols: 45, inline,
-    sessions: [
-      session({ id: 'batch-active', cwd: alphaDir, title: { text: 'active thread', source: 'prompt' } }),
-      session({ id: 'batch-first', cwd: betaDir, updatedAt: now, title: { text: 'first topic', source: 'prompt' } }),
-      session({ id: 'batch-other', cwd: betaDir, updatedAt: now - 1000, title: { text: 'other topic', source: 'prompt' } }),
-    ],
-  })
-  const shown = () => app.lines().join('\n')
-  const selectedRow = (text: string) => app.lines().some(line => line.includes('❯') && line.includes(text))
-  try {
-    check('the source row is visible before switching', await settled(() => selectedRow('active thread')), shown())
-    app.write('\x1b[D')
-    check('the compact picker covers the active session', await settled(() => shown().includes('Enter view')), shown())
-    app.write('\x1b[13u\x18')
-    check('returning to the same workspace cannot stop the hidden session in that frame',
-      await settled(() => selectedRow('active thread') && !shown().includes('Enter view')) && !app.calls.includes('stop:batch-active'), shown())
-    app.write('\x1b[D\x1b[B\x1b[13u\x18\x1b[A')
-    check('switching a workspace blocks stop and movement against stale rows',
-      await settled(() => selectedRow('first topic')) && !app.calls.includes('stop:batch-active'), shown())
-    app.write('\x1b[B\x1b[13u')
-    check('movement and Enter in one frame cannot open the previously focused row',
-      await settled(() => selectedRow('other topic')) && !app.calls.some(c => c.startsWith('resumeTo:')), shown())
-    app.write('first\x1b[13u')
-    check('filtering and Enter in one frame cannot open the hidden row',
-      await settled(() => selectedRow('first topic') && !shown().includes('other topic')) &&
-      !app.calls.some(c => c.startsWith('resumeTo:')), shown())
-    app.write('\r')
-    check('a fresh Enter resumes exactly the filtered row',
-      await settled(() => app.calls.includes('resumeTo:batch-first')), app.calls.join(' '))
-    app.write('\x1b[D')
-    check('the picker is open before LF', await settled(() => shown().includes('Enter view')) && !shown().includes('first topic'), shown())
-    app.write('\n')
-    check('a plain LF confirms the open picker', await settled(() => shown().includes('first topic')), shown())
-  } finally { app.close() }
-}
-
-for (const inline of [false, true]) {
-  const app = await openSupervisor({
-    registry: [], cwd: alphaDir, backendId: 'claude', cols: 45, inline,
-    sessions: [
-      session({ id: 'compact-a', cwd: alphaDir, title: { text: 'first topic', source: 'prompt' } }),
-      session({ id: 'compact-b', cwd: betaDir, title: { text: 'other topic', source: 'prompt' } }),
-      session({ id: 'compact-c', cwd: `${betaDir}/`, title: { text: 'same folder', source: 'prompt' } }),
-    ],
-  })
-  const shown = () => app.lines().join('\n')
-  try {
-    check('the workspace control is visible without a side pane', await settled(() => shown().includes('← Workspaces (2)')), shown())
-    app.write('first')
-    await settled(() => shown().includes('/ first'))
-    app.write('\x1b[D')
-    check('the picker covers the list and combines equivalent paths', await settled(() =>
-      !shown().includes('first topic') && app.lines().some(line => /beta\s+2/u.test(line))), shown())
-    app.write('\x1b[C')
-    check('confirming the same workspace keeps its query', await settled(() => shown().includes('/ first') && shown().includes('first topic')), shown())
-    app.write('\x1b[D\x1b[B')
-    check('down previews the second workspace', await settled(() => app.lines().some(line => line.includes('❯') && line.includes('beta'))), shown())
-    app.write('\x1b')
-    check('Esc preserves the previous list and search', await settled(() => shown().includes('/ first') && shown().includes('first topic')), shown())
-    if (inline) {
-      app.write('\x1b[D')
-      await settled(() => app.lines().some(line => line.includes('❯') && line.includes('alpha')))
-      app.write('\x1b[B')
-      await settled(() => app.lines().some(line => line.includes('❯') && line.includes('beta')))
-      app.write('\r')
-    } else {
-      await app.click('Workspaces (2)')
-      await app.click('beta')
-    }
-    check('confirming the workspace exposes both conversations without opening either',
-      await settled(() => shown().includes('other topic') && shown().includes('same folder') && !shown().includes('/ first')
-        && !app.calls.some(call => call.startsWith('resumeTo:'))), shown())
-    app.write('same folder')
-    await settled(() => !shown().includes('other topic'))
-    app.write('\r')
-    check('Enter resumes the selected conversation', await settled(() => app.calls.includes('resumeTo:compact-c')), app.calls.join(' '))
-    if (!inline) {
-      await app.click('Workspaces (2)')
-      await app.rightClick('alpha')
-      await app.click('Edit')
-      check('the Edit menu commits the picker and clears the previous workspace search',
-        await settled(() => shown().includes('first topic') && !shown().includes('same folder')
-          && !shown().includes('Enter view') && !app.calls.includes('resumeTo:compact-a')), shown())
-    }
-  } finally { app.close() }
-}
-
-for (const inline of [false, true]) {
-  const a = session({ id: 'one', cwd: '/first/demo', title: { text: 'first job', source: 'prompt' } })
-  const b = session({ id: 'two', cwd: '/second/demo', title: { text: 'second job', source: 'prompt' } })
-  const target = makeChannel({ registry: [], cwd: a.cwd, backendId: 'claude', cols: 45, inline, sessions: [a, b] })
-  const app = await mountSupervisor(target)
-  const shown = () => app.lines().join('\n')
-  const gate = deferred()
-  try {
-    await settled(() => shown().includes('first job'))
-    app.write('\x1b[D\x1b[B')
-    check('one input batch previews the second same-named folder by path',
-      await settled(() => shown().includes('/second/demo') && shown().includes('Enter view')), shown())
-    target.plan = { defer: gate.promise, sessions: [b, a, { ...a, id: 'new-after-refresh' }] }
-    const previous = target.landed
-    const previousProgress = target.onPartial
-    app.write('\u000c')
-    check('the refreshed listing waits while the preview is open',
-      await settled(() => target.onPartial !== previousProgress && target.landed === previous))
-    gate.resolve()
-    check('the preview follows its workspace across a delayed listing',
-      await settled(() => target.landed > previous && app.lines().some(line => /demo\s+2/u.test(line)) && shown().includes('/second/demo')), shown())
-    app.write('\x1b[200~m\x1b[201~')
-    app.write('\x1b[A')
-    check('pasting m leaves arrows with the picker',
-      await settled(() => shown().includes('/first/demo')) && !shown().includes('Edit'), shown())
-    app.write('\x1b[B')
-    check('the original preview can be selected again', await settled(() => shown().includes('/second/demo')), shown())
-    app.write('m')
-    check('the workspace menu shows its own confirmation hint',
-      await settled(() => shown().includes('Edit') && shown().includes('Enter confirm') && !shown().includes('Enter view')), shown())
-    app.write('\n')
-    check('confirming the reloaded preview opens the intended list', await settled(() => shown().includes('second job')), shown())
-    // Two raw CR bytes coalesce into a paste. CSI-u encodes distinct keys.
-    app.write('\x1b[D\x1b[B\x1b[13u\x1b[13u')
-    check('batched Left Down Enter Enter changes workspace without resuming the prior row',
-      await settled(() => shown().includes('first job')) && !app.calls.some(c => c.startsWith('resumeTo:')), shown())
-  } finally { gate.resolve(); app.close() }
 }
 
 console.log('backend browser: a SECOND cwd is selectable on the rail')

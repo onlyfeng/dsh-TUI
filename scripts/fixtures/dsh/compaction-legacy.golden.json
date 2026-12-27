@@ -12,7 +12,6 @@
     {
       "id": 0,
       "kind": "user",
-      "turn": 1,
       "text": "Say hello.",
       "seq": 2
     },
@@ -29,7 +28,6 @@
       "streaming": false,
       "fresh": false,
       "seq": 10,
-      "turn": 1,
       "time": 1767583800880
     },
     {
@@ -50,7 +48,6 @@
     {
       "id": 4,
       "kind": "user",
-      "turn": 2,
       "text": "Compact the history now.",
       "seq": 14
     },
@@ -97,7 +94,6 @@
     {
       "id": 13,
       "kind": "user",
-      "turn": 3,
       "text": "Continue.",
       "seq": 24
     },
@@ -108,7 +104,6 @@
       "streaming": false,
       "fresh": false,
       "seq": 27,
-      "turn": 3,
       "time": 1767583801220
     },
     {
@@ -134,7 +129,6 @@
     {
       "id": 17,
       "kind": "user",
-      "turn": 4,
       "text": "One more thing.",
       "seq": 31
     },
@@ -153,8 +147,7 @@
       "text": "Partial tail",
       "streaming": false,
       "fresh": false,
-      "seq": 34,
-      "turn": 4
+      "seq": 34
     },
     {
       "id": 20,
@@ -249,7 +242,6 @@
     {
       "id": 0,
       "kind": "user",
-      "turn": 1,
       "text": "Say hello.",
       "seq": 2
     },
@@ -269,7 +261,6 @@
       "streaming": false,
       "fresh": true,
       "seq": 6,
-      "turn": 1,
       "time": 1767583800880
     },
     {
@@ -290,7 +281,6 @@
     {
       "id": 4,
       "kind": "user",
-      "turn": 2,
       "text": "Compact the history now.",
       "seq": 14
     },
@@ -337,7 +327,6 @@
     {
       "id": 13,
       "kind": "user",
-      "turn": 3,
       "text": "Continue.",
       "seq": 24
     },
@@ -348,7 +337,6 @@
       "streaming": false,
       "fresh": true,
       "seq": 27,
-      "turn": 3,
       "time": 1767583801220
     },
     {
@@ -374,7 +362,6 @@
     {
       "id": 17,
       "kind": "user",
-      "turn": 4,
       "text": "One more thing.",
       "seq": 31
     },
@@ -393,8 +380,7 @@
       "text": "Partial tail",
       "streaming": false,
       "fresh": true,
-      "seq": 34,
-      "turn": 4
+      "seq": 34
     },
     {
       "id": 20,

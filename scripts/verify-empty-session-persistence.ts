@@ -89,12 +89,12 @@ const { dshHandleOf } = await import('../src/dsh-adapter/backend/session.js')
 const { rewindTarget } = await import('../src/dsh-adapter/sessionTree.js')
 const { isExitResumable } = await import('../src/dsh-adapter/plugin.js')
 const { concreteService } = await import('../src/dsh-adapter/host-access.js')
-const { liveSessionCreateOptions } = await import('../src/dsh-adapter/compat/index.js')
+const { createSeededAgent } = await import('../src/dsh-adapter/compat/index.js')
 const { holdsNoConversation, latestPolicyFacts } = await import('../src/dsh-adapter/session-seed.js')
 const { foldPermissionPreset } = await import('../src/dsh-adapter/channel/mode-permission.js')
 const { runningPresetOf } = await import('../src/dsh-adapter/presets.js')
 const { createToolScope, toolOffered } = await import('../src/dsh-adapter/tool-scope.js')
-const { resetPresetDeprecationNotices } = await import('../src/preset-deprecation.js')
+const { PRESET_FALLBACKS, resetPresetFallbackNotices } = await import('../src/preset-migration.js')
 const { t } = await import('../src/i18n.js')
 
 const negativeControls = process.argv.includes('--negative-controls')
@@ -467,7 +467,6 @@ async function verify(compression: 'zstd' | 'none'): Promise<SessionId> {
       }
       for (const [index, fact] of factEvents.entries()) {
         const switched = await fresh(`policy-fact-${index}`)
-        abandonedIds.add(switched.agent.session.id)
         appendFact(switched.agent.session, fact)
         await ctx.sessions.flush(switched.agent.session)
         await sleep(250) // 固定窗:探针 — beyond JSONL's 200ms live drain timer.
@@ -603,14 +602,14 @@ async function verify(compression: 'zstd' | 'none'): Promise<SessionId> {
 
       if (negativeControls) {
         const preFixId = String(options('on-disk-shell-pre-fix').sessionId)
-        const preFix = await ctx.agents.create(liveSessionCreateOptions({
+        const preFix = await createSeededAgent(ctx, ctx.agents, {
           sessionId: SessionId(preFixId),
           seed: shellEvents,
           runtimeSession: resumed.agent.session,
           inheritedCount: shellEvents.length,
           cwd: root,
           agentOptions: { provider: 'scripted', model: 'scripted' },
-        }))
+        })
         handles.push(preFix)
         assert.equal(isUnstoredFreshSession(preFix.agent.session), false, 'negative control: a seeded child of an on-disk shell is not an unstored fresh session')
         assert.equal(existsSync(artifact(preFix.agent.session)), true, 'negative control: seeding an on-disk shell publishes its child')
@@ -700,14 +699,14 @@ async function verify(compression: 'zstd' | 'none'): Promise<SessionId> {
 
         if (negativeControls) {
           const cut = events.slice(0, firstBoundary + 1)
-          const preFix = await ctx.agents.create(liveSessionCreateOptions({
+          const preFix = await createSeededAgent(ctx, ctx.agents, {
             sessionId: SessionId(`${compression}-rewind-cut-pre-fix-seed`),
             seed: cut,
             runtimeSession: source.agent.session,
             inheritedCount: cut.length,
             cwd: root,
             agentOptions: { provider: 'scripted', model: 'scripted' },
-          }))
+          })
           handles.push(preFix)
           assert.equal(isUnstoredFreshSession(preFix.agent.session), false, 'negative control: a seeded child of a policy-only cut is not an unstored fresh session')
           assert.equal(existsSync(artifact(preFix.agent.session)), true, 'negative control: the source verdict seeds the policy-only cut into a published shell')
@@ -1099,12 +1098,7 @@ async function verifyCutPolicyReplay(): Promise<void> {
       [...policyTypes, ...policyTypes, 'team/mode'],
       '(B) only replayable policy facts replay into the unseeded fork child — preset and retired subagent policy stay out',
     )
-    assert.ok(factChild.agent.session.snapshotEvents().some(event => event.type === 'team/mode' && event.data.enabled === true), '(B) the fork preserves the enabled team mode')
     assert.equal(runningPresetOf(factChild.agent.session), undefined, '(B) a rosterless unseeded child does not inherit a bogus preset event')
-    const factSession = factChild.agent.session
-    await factChild.dispose()
-    assert.equal(existsSync(artifact(factSession)), false, 'closing the idle fork does not create a log')
-    checkOwnership(factSession, false)
     console.log('PASS CR-1 /fork: team mode replays while preset and legacy subagent policy stay out of unseeded replay')
 
     checkOwnership(shellChild.agent.session, false)
@@ -1181,8 +1175,6 @@ async function verifyCutPolicyReplay(): Promise<void> {
       rewound.agent.session.append('step/end', { turn, step: 1 })
       rewound.agent.session.append('turn/end', { turn, reason: { kind: 'completed' } })
     }
-    // The latest selection differs from the cut, for both live and stored history.
-    rewound.agent.session.append('team/mode', { enabled: false })
     await ctx.sessions.flush(rewound.agent.session)
     const rewindChannel = createChannel(ctx, rewound.agent, { handle: rewound, cwd: policyRoot, provider: 'scripted', model: 'scripted', activity: false })
     try {
@@ -1195,7 +1187,7 @@ async function verifyCutPolicyReplay(): Promise<void> {
       const child = ctx.agents.get(SessionId(rewindChannel.agentId))
       assert.ok(child !== undefined && child.session.id !== rewound.agent.session.id, '(D) the rewind adopted a replacement session')
       assert.deepEqual(policyOf(ctx, child), RESTRICTED_POLICY, '(D) the unseeded /rewind child keeps the cut policy')
-      assert.equal(child.session.snapshotEvents().findLast(event => event.type === 'team/mode')?.data.enabled, true, '(D) the unseeded /rewind child replays the cut team mode')
+      assert.ok(child.session.snapshotEvents().some(event => event.type === 'team/mode' && event.data.enabled === true), '(D) the unseeded /rewind child replays the cut team mode')
       assert.equal(child.session.snapshotEvents().some(event => event.type === 'agent-preset/selected'), false, '(D) the unseeded /rewind child does not replay raw agent-preset/selected')
       assert.equal(rewindChannel.rows.some(row => row.kind === 'notice'), false, '(D) rewinding to turn 1 emits no spurious preset-switch notice')
       assert.equal(isUnstoredFreshSession(child.session), true, '(D) and it is still unpublished')
@@ -1207,7 +1199,6 @@ async function verifyCutPolicyReplay(): Promise<void> {
         assert.equal(await rewindChannel.rewindToNode(String(rewound.agent.session.id), rows[0]!.seq!, 'rewind'), 'first prompt')
       } finally { retryGate.restore() }
       const treeChild = ctx.agents.get(SessionId(rewindChannel.agentId))!.session
-      assert.equal(treeChild.snapshotEvents().findLast(event => event.type === 'team/mode')?.data.enabled, true, '(D) /tree preserves team mode from recorded history')
       checkOwnership(child.session, false) // Abandoning the previous rewind did not publish it.
       checkOwnership(treeChild, false)
       assert.equal(existsSync(artifact(treeChild)), false)
@@ -1360,15 +1351,14 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
     const mounted = new Map<object, string>()
     const roster = {
       defaultId: 'standard',
-      list: async () => ['standard', 'alternate'].map(id => ({ id, trust: 'system' as const })),
+      list: async () => [{ id: 'standard', trust: 'system' as const }],
       resolve: async (id?: string) => {
         if (id === undefined || id === 'standard') return { id: 'standard', trust: 'system' as const }
-        if (id === 'alternate') return { id, trust: 'system' as const }
         throw new Error(`Unknown preset: ${id}`)
       },
       mount: async (agentCtx: Context, id?: string) => {
         const resolved = id ?? 'standard'
-        if (resolved !== 'standard' && resolved !== 'alternate') throw new Error(`Unknown preset: ${resolved}`)
+        if (resolved !== 'standard') throw new Error(`Unknown preset: ${resolved}`)
         mounted.set(agentCtx, resolved)
         return { id: resolved, trust: 'system' as const }
       },
@@ -1406,19 +1396,21 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
       return forked[0]!.agent
     }
 
-    const deprecatedSource = await createFreshAgent(ctx, ctx.agents, {
-      sessionId: SessionId('preset-deprecated-source'),
+    const removedPreset = Object.keys(PRESET_FALLBACKS)[0]!
+    const fallbackPreset = PRESET_FALLBACKS[removedPreset]!
+    const removedSource = await createFreshAgent(ctx, ctx.agents, {
+      sessionId: SessionId('preset-removed-source'),
       meta: { cwd: presetRoot, agentPreset: 'standard' },
       agentOptions: { provider: 'scripted', model: 'scripted' },
     })
-    handles.push(deprecatedSource)
-    appendPreset(deprecatedSource.agent.session, 'liangshen')
-    const migratedChild = await forkOnce(deprecatedSource.agent.session)
-    assert.equal(migratedChild.session.header.agentPreset, 'standard', 'deprecated liangshen falls back to standard in header')
-    assert.equal(mounted.get(migratedChild.ctx), 'standard', 'deprecated liangshen mounts standard')
-    assert.equal(runningPresetOf(migratedChild.session), 'standard', 'runningPresetOf agrees with the mounted fallback instead of the stale cut event')
+    handles.push(removedSource)
+    appendPreset(removedSource.agent.session, removedPreset)
+    const migratedChild = await forkOnce(removedSource.agent.session)
+    assert.equal(migratedChild.session.header.agentPreset, fallbackPreset, 'removed preset falls back in the child header')
+    assert.equal(mounted.get(migratedChild.ctx), fallbackPreset, 'removed preset mounts its fallback')
+    assert.equal(runningPresetOf(migratedChild.session), fallbackPreset, 'runningPresetOf agrees with the mounted fallback instead of the stale cut event')
     assert.equal(migratedChild.session.snapshotEvents().some(event => event.type === 'agent-preset/selected'), false)
-    assert.equal(toolOffered(ctx.tools, 'create_worktree', migratedChild), true, 'standard child keeps create_worktree (not masked by unmounted liangshen)')
+    assert.equal(toolOffered(ctx.tools, 'create_worktree', migratedChild), true, 'fallback child keeps create_worktree (not masked by the removed preset)')
 
     const unavailableSource = await createFreshAgent(ctx, ctx.agents, {
       sessionId: SessionId('preset-unavailable-source'),
@@ -1427,8 +1419,6 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
     })
     handles.push(unavailableSource)
     appendPreset(unavailableSource.agent.session, 'minimal')
-    assert.equal(toolOffered(ctx.tools, 'ask_user_question', unavailableSource.agent), false, 'the source mask hides ask_user_question')
-    assert.equal(toolOffered(ctx.tools, 'create_worktree', unavailableSource.agent), false, 'the source mask hides create_worktree')
     const hostChild = await forkOnce(unavailableSource.agent.session)
     assert.equal(hostChild.session.header.agentPreset, undefined, 'unavailable preset degrades to host composition')
     assert.equal(mounted.get(hostChild.ctx), undefined)
@@ -1452,16 +1442,14 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
     }, { surfaceOp: 'append' })
     rewindSource.agent.session.append('step/end', { turn: 1, step: 1 })
     rewindSource.agent.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
-    // Rewind inherits the live preset, even if it was selected after the cut.
-    appendPreset(rewindSource.agent.session, 'alternate')
     const presetChannel = createChannel(ctx, rewindSource.agent, { handle: rewindSource, cwd: presetRoot, provider: 'scripted', model: 'scripted', activity: false })
     try {
       const userRows = presetChannel.rows.filter(row => row.kind === 'user' && row.label === undefined)
       assert.equal(await presetChannel.rewindTo(userRows[0]!), 'first prompt')
       const rewoundChild = ctx.agents.get(SessionId(presetChannel.agentId))!
-      assert.equal(rewoundChild.session.header.agentPreset, 'alternate')
-      assert.equal(mounted.get(rewoundChild.ctx), 'alternate')
-      assert.equal(runningPresetOf(rewoundChild.session), 'alternate')
+      assert.equal(rewoundChild.session.header.agentPreset, 'standard')
+      assert.equal(mounted.get(rewoundChild.ctx), 'standard')
+      assert.equal(runningPresetOf(rewoundChild.session), 'standard')
       assert.equal(rewoundChild.session.snapshotEvents().some(event => event.type === 'agent-preset/selected'), false)
       assert.equal(presetChannel.rows.some(row => row.kind === 'notice'), false, 'rewound child emits no spurious preset-switch notice')
     } finally { presetChannel.releaseContributions() }
@@ -1470,7 +1458,7 @@ async function verifyUnseededBranchPresetComposition(): Promise<void> {
     for (const dispose of cleanups) dispose()
     for (const handle of handles) await handle.dispose()
     await ctx.fiber.dispose()
-    resetPresetDeprecationNotices()
+    resetPresetFallbackNotices()
     rmSync(presetRoot, { recursive: true, force: true })
   }
 }

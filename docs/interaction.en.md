@@ -868,6 +868,7 @@ The command menu merges local commands with the DSH command registry. Type `/` t
 **Skills**
 
 - `/skills` — lists skills DSH discovers from the active profile, user, and project; user-invocable skills join the menu as `/name`.
+- A whitespace-bounded `/name` skill gesture anywhere in a single-line message also opens matching skill completion at that token: `Tab` or clicking replaces just that token in place, while `Enter` still sends the draft as typed. A line-leading `/name` keeps its existing completion and submit behavior.
 
 **Other**
 
@@ -953,11 +954,12 @@ Additional forms:
   remembered pick > Claude settings > `default`. Starting in `bypassPermissions`
   from the remembered pick is announced in the transcript.
 - `/lang` toggles the interface language (see "Interface language").
-- `/compact` compresses the session history; unavailable under the kernel Minimal agent preset (`minimal`, a single persistent-shell tool), which mounts no compaction and does not prune tool results — a long session can hit the context limit and oversized tool output stays in full (Help and `/` completion mark the entry, and entering the preset says so once) — unrelated to the display-side Minimal UI switch.
+- `/compact` compresses session history. DSH 0.4 supports it in Chat and Minimal. Older Minimal presets may lack compaction. Help and slash completion show availability. Minimal UI only affects the display.
 - `/thinking` toggles extended reasoning display; UI state only — **not persisted**.
 - After startup, the TUI checks npm for a newer version in the background and shows a notification when one is available.
 - The check follows the npm registry configuration (`NPM_CONFIG_REGISTRY` or `~/.npmrc`),
   so mirror users see the versions their package manager actually installs.
+- Before an engine upgrade from DSH 0.3 or earlier to 0.4.0-rc.1 or later, `/update` asks for confirmation and defaults to cancel. The non-interactive `dsh-tui update` prints a warning and continues. [Back up shared storage first](getting-started.en.md).
 - `/update` updates the installed `@deepseek-harness-tui/dsh-tui`, then restarts and
   resumes the current session automatically; wait for an active turn to finish first.
 - It is only available under a `dsh --profile <name>` launch (source checkouts get an

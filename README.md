@@ -20,16 +20,18 @@
 ## Quick Start
 
 - **Windows one-click installer (x64)**: download `dsh-tui-setup-win-x64.exe` from [Releases](https://github.com/ccch1mneyyy/dsh-TUI/releases) — per-user, no admin, fully offline, with Node and DSH bundled.
-- **CLI install** (Node `^24.22.3 || >=26.13.1`, pnpm ≥10): the npm release below supports DSH through `0.3.0-rc.2`. Build this branch from source for `0.3.0-rc.5`.
+- **CLI install** (Node `^24.22.3 || >=26.13.1` for current DSH, pnpm ≥10):
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.3.0-rc.2 @deepseek-harness-tui/dsh-tui@0.21.3
+npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui
 dsh-tui   # or short alias: dst
 ```
 
-Sign in via `/auth` or `/provider` (or set `DEEPSEEK_API_KEY`), and run `/update` anytime for a one-shot aligned upgrade. Full setup and troubleshooting: [Getting started](docs/getting-started.en.md).
+> **Before upgrading to DSH `0.4.0-rc.1`**, back up `<DSH_HOME>/storages/workspace.json` and `schedule.json` and upgrade all processes sharing that directory together. The first launch migrates both files to v3. DSH 0.3 cannot read them after migration. Starting with TUI 0.22, `/update` asks before upgrading the engine across this boundary. Older updaters cannot show this prompt.
 
-For externally managed installations, set `DSH_TUI_UPDATE_MANAGED_BY` to the update instructions users should see when they run `/update` or `dsh-tui update`. This also disables background update checks. If same-version launcher and profile patches differ, startup shows these instructions and leaves both copies untouched.
+On DSH 0.4, use `/preset chat` for conversation with web search and page fetching, or `/preset minimal` for a persistent shell and `read_image`. Both support `/compact`. Resuming or branching a Chat session requires a working Chat preset on the receiving host.
+
+Sign in via `/auth` or `/provider` (or set `DEEPSEEK_API_KEY`), and run `/update` anytime for a one-shot aligned upgrade. Full setup and troubleshooting: [Getting started](docs/getting-started.en.md).
 
 > **Windows security note**: the default Windows profile runs with `danger-full-access` and `never` approval. Tighten it before launching near sensitive credentials or untrusted repos — see [Permissions and security boundary](docs/architecture.en.md#permissions-and-security-boundary).
 
@@ -90,22 +92,9 @@ For agy, an open session's `/login` offers advertised methods and saves Gemini k
 | `dsh-tui update` · `doctor` · `safe` | One-shot aligned upgrade · pre-flight checks · diagnostics & rescue |
 | `dsh-tui migrate [agent]` | Read-only import from Claude Code, Codex, OMP, zcode, or Grok Build |
 | `/model` `/kernel` `/resume` `/team` `/settings` | Model & effort · switch kernel · session manager · Agent Teams · settings |
-| `/copy` · `/copy N` | Copy the latest assistant reply or count back N replies, starting at 1 |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | Side panel · toggle details · project history search · rewind · all shortcuts |
 
-`/copy` counts at most one text reply per turn. While a reply is streaming, `/copy` asks you to try again later. Use `/copy 2` to copy the preceding reply.
-
-The online ZIP installer targets the current DSH release and asks npm to enforce the engine requirements of DSH and the TUI. On Windows, it checks for `node.exe` beside `npm.cmd` and in the global command directory. For each missing executable, it checks the `node` command resolved by PowerShell.
-
-Both launchers handle `dsh-tui update --help` before preparing the runtime or removing a backup. Help before `--` takes precedence over unknown arguments. Other invalid arguments exit with code 2 without printing their values.
-
-For portable builds, run `/update` inside the TUI. A bare `dsh-tui update` prints this guidance and exits with code 2, or shows the configured manager instructions and exits with code 1. It never starts a chat. The npm launcher still supports command-line updates.
-
-Changing the UI language updates DSH badges in cached `/model` completions and the open picker without fetching routes again. Opening the picker refreshes the catalog. Badges appear on one line and fall back to English when a translation is missing.
-
 Full commands, Mermaid / LaTeX / Kitty & Sixel images (with colored half-block transcript thumbnails when graphics are unavailable), notifications, and mouse controls: [Interaction and commands](docs/interaction.en.md) · [User guide](docs/user-guide.en.md).
-
-On the current backend tab in the `/resume` session manager, if the workspace sidebar does not fit, press **←** or click **Workspaces** to open the picker. Move with **↑↓** and press **Enter** or **→** to see the workspace's conversations. Press **m** for available workspace actions. **Esc** returns to the previous list and keeps the search. On Windows, Orca uses VT input to keep arrow keys intact.
 
 ## Plugin Ecosystem
 

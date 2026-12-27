@@ -20,7 +20,7 @@
 
 ```sh
 # Install the CLI + this plugin (the plugin ships its own dsh-tui command)
-npm install -g @deepseek-ai/dsh@0.3.0-rc.2 @deepseek-harness-tui/dsh-tui@0.21.3
+npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui
 
 # Start (first run auto-initializes the dsh-tui profile, needs pnpm)
 dsh-tui
@@ -30,8 +30,7 @@ dsh-tui
 - `dsh-tui safe`: safe mode — read-only environment view, lists profile plugins, suggests fixes, and can create a clean rescue profile (see §5.5).
 - `dsh --profile dsh-tui`: manual launch, equivalent to `dsh-tui` (`/update` only works this way).
 - The `deepseek-official` route needs `DEEPSEEK_API_KEY`; on DSH 0.2.0-rc.1+ the standard profile can use the separate `deepseek-account` browser-authorization route. Other supported subscriptions use built-in OAuth sign-in. Run `/doctor` to check the environment.
-- The npm release `dsh-tui@0.21.3` above supports DSH through `0.3.0-rc.2`. The TUI built from this branch is tested primarily against DSH `0.3.0-rc.5` (needs Node.js `^24.22.3 || >=26.13.1`; `0.2.2-rc.5` stays supported). See `ADAPTER.md` for compatibility lines; versions outside that list show a drift note and the command to align on the logo page.
-- For Node.js `>=24.9.0` outside the primary range, install a compatible pair with `npm install -g @deepseek-ai/dsh@0.2.2-rc.5 @deepseek-harness-tui/dsh-tui@0.21.3`.
+- Primary verified dsh engine version: `0.4.0-rc.1` (npm `next` tag; npm `latest` is the previous validated line `0.3.0-rc.5`; needs Node.js `^24.22.3 || >=26.13.1`; `0.2.2-rc.5` stays supported). See `ADAPTER.md` for compatibility lines; versions outside that list show a drift note and the command to align on the logo page.
 - If the logo page shows a ⚠ version-drift warning, align the dsh engine:
   `npm i -g @deepseek-ai/dsh@<版本>`
 
@@ -420,7 +419,7 @@ The command menu = built-in commands (aliases included) + DSH registry commands 
 | `/thinking` | none | extended-thinking display toggle (thinking expands item by item while streaming) |
 | `/tokens` | none | three separate figures, never two different quantities side by side: **this request**'s upload (input + cache read + cache write — the harness's four buckets are disjoint), the **session totals** (uncached input / output / cache read / cache write), and **context occupancy** |
 | `/activity` | `frames <名>` / `status` | working-status animation: no-arg selector, `frames <名>` sets directly (includes `random`), default `moon8`. Persisted to `~/.dsh-tui/working-activity.json` |
-| `/preset` | `<id>` / `status` | agent preset: `standard` / `ptc` (old 0.1.1 name `code`) / `minimal` / `cordis` / **`liangshen` (Liangshen mode, deprecated, removed in 0.22.0)**; **cannot switch an already-started session**. Persisted to `~/.dsh-tui/agent-preset.json` |
+| `/preset` | `<id>` / `status` | agent preset: `standard` / `chat` (DSH 0.4) / `ptc` (old 0.1.1 name `code`) / `minimal` / `cordis`; **cannot switch an already-started session**. Persisted to `~/.dsh-tui/agent-preset.json` |
 | `/theme` | `<名字>` / `status` | theme: no-arg selector; `<名字>` switch directly; `status` current theme (auto appends the OSC 11 result). Persisted to `~/.dsh-tui/theme.json` |
 | `/color` | no-arg / `<名>` / `status` / `reset` | session accent color: no-arg opens the palette (`↑/↓` pick, `Enter` apply); `<名>` set directly; `reset` back to default. Colors `red/orange/yellow/green/blue/purple/pink/cyan`, saved per session |
 | `/lang` | `en` / `zh` / `status` | hot-switch UI language. Priority: `DSH_TUI_LANG` > profile config (legacy: settings.yaml user layer > cordis.yml) > persisted |
@@ -472,7 +471,7 @@ dsh-TUI ships no generic skills; `/skills` browses skills DSH discovers, and a d
 | New | `/new` | no confirmation — the old session is persisted, always reachable via `/resume`; also clears the resume marker |
 | Resume | `/resume` (same as `/home` `/agentview` `/bg` and `⌸` at the input line start) | the three-in-one **session manager**: `←/→` switch column, type to filter, `Enter` enter, `Ctrl+N` new, `Ctrl+X` stop background session, `★`/`☆` pin. Switching just parks the session, the turn keeps running; a session taken by another terminal shows red and can't be entered (see §2.7) |
 | Rename | `/rename <标题>` | rename immediately and persist (writes a session/title event, readable back in the session manager) |
-| Compact | `/compact` | trigger DSH compaction manually; **rejected mid-turn**; unavailable under minimal preset; the compaction point renders as a Divider summary row |
+| Compact | `/compact` | trigger DSH compaction manually; **rejected mid-turn** if the preset supports compaction; the compaction point renders as a Divider summary row |
 | Export | `/export` | export Markdown from the full session log (thinking and tool-call sections), file `dsh-tui-export-<时间戳>.md` in the session's opening project cwd (an Agent `cd` does not move it) |
 | Clear | `/clear` | clears the view only, never the session log |
 | Stop | session manager `Ctrl+X` | stop the **background** session under the cursor; the session the current terminal is using can't be stopped (exit the whole TUI with `/exit` or double-press `Ctrl+C`) |
@@ -525,10 +524,9 @@ Switching within a session requires DSH `0.1.2-alpha.3` or later; older versions
   pair in cordis.yml/profile is only the first-run deployment default).
 - DSH provider tabs start with **Recently used**, and `Tab` / `Shift+Tab` switch providers; Codex and Claude show their catalogs directly without these tabs. All backends use `↑/↓` to select a model, `←/→` to adjust its effort, `Enter` to apply both, and `Esc` to cancel the draft. Click the available tabs, models, effort levels, or select/cancel hints; clicking an effort level immediately applies the focused model and that effort and closes the picker. The wheel moves model focus.
 - Switching is rejected mid-turn.
-- `/preset` options: `standard` (default full features), `ptc`, `minimal` (the kernel's Minimal preset: one persistent-shell tool only, no compaction, no plan mode — and therefore no compaction and no tool-result pruning, so a long session can hit the context limit and `/compact` plus questions are unavailable; Help and `/` completion mark the command, and entering the preset says so once),
-  `cordis`, `liangshen` (Liangshen mode, deprecated and removed in 0.22.0; at
-  that point a stored preference, `DSH_TUI_PRESET` and old session logs fall
-  back to `standard`).
+- The presets are `standard` (default), `ptc`, `chat` (DSH 0.4, conversation with web tools), `minimal` (persistent shell, plus `read_image` and compaction on DSH 0.4),
+  `cordis`. Removed built-in preset ids from older releases fall back to
+  `standard` through the migration table and announce it once.
   **A session that already has messages can't switch** (blank-only): the choice only becomes the default for the next `/new`.
   This is a **kernel agent preset** deciding which tools the model can use; `/settings → Minimal UI` (极简界面) on the display side is unrelated.
 - Cycle session mode with `Shift+Tab`: default (workspace-write + approval) → plan (read-only) →
@@ -549,7 +547,7 @@ Keys are in §2.7. Key points:
 
 ### 4.8 Skills / registry / Goals-Todos
 
-- `/skills` browses the skill catalog; a direct-call skill joins the command menu as `/name` (dsh-TUI ships no generic skills).
+- `/skills` browses the skill catalog; a direct-call skill joins the command menu as `/name` (dsh-TUI ships no generic skills). In the single-line composer, any whitespace-bounded `/name` gesture in a message also opens matching skill completion: `Tab` or clicking replaces just that token in place, and `Enter` still sends the whole message; a line-leading `/name` keeps its existing completion and submit behavior.
 - `/plan` `/goal` `/feedback` `/permission` come from the DSH registry, merged into the `/` menu.
 - **Goals/Todos panel appears automatically**: when the model writes a goal/todo, it renders above the input
   (🎯 goal + phase badge + tree todo), no action needed; with a split it moves to the `todo` panel on the right (see §2.8).
@@ -757,7 +755,7 @@ When dsh exits unexpectedly, safe mode gives a **read-only** environment diagnos
 |---|---|---|
 | Model | `/model` | selector; **switch within the same session** (ID and history kept; subsequent requests use the new route); persisted to `~/.dsh-tui/model.json` and reused on restart and `/new` (a resumed session keeps its last recorded request route) — it OUTRANKS a `provider`/`model` pair written in cordis.yml/profile (that pair is only the first-run deployment default). Never chosen → the configured pair, else the harness default (currently `deepseek-flash`) |
 | Reasoning effort | `/effort` | slider (`←/→` live) or `/effort <id>`; `/effort status` for current; new-session default in /settings → default reasoning effort |
-| Agent preset | `/preset` | `standard` / `ptc` (old 0.1.1 name `code`) / `minimal` / `cordis` / **`liangshen` (Liangshen mode, deprecated, removed in 0.22.0)**; **can't switch an already-started session** |
+| Agent preset | `/preset` | `standard` / `chat` (DSH 0.4) / `ptc` (old 0.1.1 name `code`) / `minimal` / `cordis`; **can't switch an already-started session** |
 | Theme | `/theme` | `auto` (OSC 11 follows terminal background) / `light` / `dark` / `dark-ansi` / `pink-day` / `pink-night` / `pink-ansi`; `/theme <名>` direct; `/theme status` for the result |
 | Custom theme | manual | `~/.dsh-tui/themes/<名>.json`, `{base, colors}` format, hot-swap on select; naming it `auto` gets shadowed by the built-in |
 | Language | `/lang` | `en` / `zh` hot switch; priority `DSH_TUI_LANG` > profile config (legacy: settings.yaml user layer > cordis.yml) > persisted |
@@ -801,7 +799,7 @@ When dsh exits unexpectedly, safe mode gives a **read-only** environment diagnos
 
 **Troubleshooting**
 
-11. Context pressure ≥80% turns amber, ≥95% red — time to `/compact` (unavailable under minimal preset).
+11. Context pressure ≥80% turns amber, ≥95% red — time to `/compact` (requires a preset with compaction).
 12. Session manager (`/resume`, `/home`, `/agentview`, `/bg`, or `⌸` at the input line start):
     type to filter, `★` pin, `Ctrl+X` stop a background session; switching just parks it.
 13. Mid-turn, `/compact` and `/model` are rejected — `Ctrl+C` first or wait for the turn to end. `/restart` is not gated: it interrupts the running turn (queued input comes back held with its images, not sent automatically) and restarts; if Esc or `Ctrl+C` cannot stop a turn (a tool ignoring the interrupt) the process exits after ~5 s and prints the command that resumes this session — run it to get back in.

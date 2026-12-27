@@ -16,7 +16,7 @@ import { ApprovalPanel } from '../components/approvals/ApprovalPanel.js'
 import type { PermissionPanelDecision, PermissionPanelOutcome, PermissionPanelSnapshot } from '../channel/permissions.js'
 import { useTerminalFocus } from '../ink/hooks/use-terminal-focus.js'
 import { useDeclaredCursor, useNativeCursor } from '../ink/hooks/use-declared-cursor.js'
-import { isPlainReturn, isPlainReturnInput, isMod } from '../utils/modifiers.js'
+import { isPlainReturn, isMod } from '../utils/modifiers.js'
 import { truncateWidth, wrapPathWidth } from '../sessions/format.js'
 import { clearTooltip, useTooltip } from '../components/Tooltip.js'
 import { normalizeWorkspaceCwd } from '../sessions/view.js'
@@ -127,9 +127,6 @@ export function SessionSupervisor({
     setRailFocus,
     setFocusSessionId,
     activePane,
-    paneRef,
-    rowPending,
-    focusRailRow,
     pins,
     menu,
     setMenu,
@@ -185,9 +182,7 @@ export function SessionSupervisor({
   const [filterFocused, setFilterFocused] = useState(false)
   const cursorActive = approval === null && menu === undefined && tabMenu === undefined
     && rename === undefined && confirmRemove === undefined && sessionRename === undefined && confirmDelete === undefined
-  const compact = !railVisible && tab === DSH_TAB
-  const compactRail = compact && activePane === 'rail'
-  const searchCursor = filterFocused && !compactRail
+  const searchCursor = filterFocused || (!railVisible && activePane === 'rail')
   const nativeCursor = useNativeCursor()
   const newSessionCursorRef = useDeclaredCursor({
     line: 0, column: 0, active: tab === DSH_TAB && cursorActive && !searchCursor && cardFocused,
@@ -200,12 +195,6 @@ export function SessionSupervisor({
   const focusList = (): void => {
     setFilterFocused(false)
     activateList()
-  }
-  const cancelPicker = (): void => {
-    const index = railEntries.findIndex(entry => entry.id === selected?.id)
-    railRef.current = Math.max(0, index)
-    setRailFocus(railRef.current)
-    focusList()
   }
   const tabMenuRef = useRef(tabMenu)
   tabMenuRef.current = tabMenu
@@ -257,10 +246,6 @@ export function SessionSupervisor({
   }, [tabs, tab, switchTab])
 
   useInput((input, key) => {
-    // The approval panel owns the entire input, including raw CR/LF.
-    if (approval !== null) return
-    const inRail = paneRef.current === 'rail'
-    const inPicker = compact && inRail
     // Modal layers own the keyboard, in the same order they render.
     // The draft is read through a ref: keystrokes that arrive in one batch
     // (typing, then Enter) must commit everything typed, not the last render.
@@ -304,7 +289,7 @@ export function SessionSupervisor({
         setRename(undefined)
         return
       }
-      if (isPlainReturnInput(input, key)) {
+      if (isPlainReturn(key)) {
         const current = rename
         setRename(undefined)
         renameEntry(current.path, current.draft)
@@ -321,7 +306,7 @@ export function SessionSupervisor({
       return
     }
     if (confirmRemove !== undefined) {
-      if (isPlainReturnInput(input, key)) {
+      if (isPlainReturn(key)) {
         const path = confirmRemove
         setConfirmRemove(undefined)
         removeEntry(path)
@@ -343,7 +328,7 @@ export function SessionSupervisor({
         const next = { ...current, item: (current.item + 1) % actionCount }
         menuRef.current = next
         setMenu(next)
-      } else if (isPlainReturnInput(input, key)) {
+      } else if (isPlainReturn(key)) {
         activateMenu(entry, current.item)
       } else {
         closeMenu()
@@ -368,10 +353,6 @@ export function SessionSupervisor({
     }
 
     if (key.escape) {
-      if (inPicker) {
-        cancelPicker()
-        return
-      }
       if (notice !== undefined) {
         setNotice(undefined)
         return
@@ -405,43 +386,22 @@ export function SessionSupervisor({
       return
     }
     if (key.rightArrow) {
-      const entry = railEntries[railRef.current]
-      if (inPicker && entry !== undefined) selectEntry(entry)
-      else activateList()
+      activateList()
       return
     }
     if (key.upArrow || key.wheelUp) {
-      if (inRail) moveRail(-1)
+      if (activePane === 'rail') moveRail(-1)
       else moveSession(-1)
       return
     }
     if (key.downArrow || key.wheelDown) {
-      if (inRail) moveRail(1)
+      if (activePane === 'rail') moveRail(1)
       else moveSession(1)
       return
     }
     if (key.pageUp || key.pageDown) {
-      if (!inRail) moveSession(key.pageDown ? 1 : -1)
+      if (activePane === 'list') moveSession(key.pageDown ? 1 : -1)
       else moveRail(key.pageDown ? 1 : -1)
-      return
-    }
-    if (isMod(key) && input === 'n') {
-      const entry = railEntries[railRef.current]
-      if (entry !== undefined) newSessionIn(entry)
-      return
-    }
-    // The picker covers the filter and session actions. Don't send keystrokes
-    // to an invisible session or edit a hidden query.
-    if (inPicker) {
-      const entry = railEntries[railRef.current]
-      if (entry !== undefined && input === 'm' && !key.isPasted && !isMod(key) && !key.meta && !key.super) {
-        const next = { path: entry.path, ...keyboardMenuAnchor, item: 0 }
-        menuRef.current = next
-        setMenu(next)
-        return
-      }
-      if (isPlainReturnInput(input, key) && entry !== undefined) selectEntry(entry)
-      if (isMod(key) && input === 'l') void reload()
       return
     }
     // Typing moves the native caret into the live filter; arrows and Enter
@@ -451,13 +411,15 @@ export function SessionSupervisor({
       setQuery(text => text.slice(0, -1))
       return
     }
+    if (isMod(key) && input === 'n') {
+      const entry = railEntries[railRef.current]
+      if (entry !== undefined) newSessionIn(entry)
+      return
+    }
     if (isMod(key) && input === 'l') {
       void reload()
       return
     }
-    // A compact selection can close the picker between two bytes in one
-    // input frame. Stop, rename and delete must wait for the same row as Enter.
-    if (isMod(key) && (input === 'x' || input === 'r' || input === 'd') && (rowPending() || (compact && activePane === 'rail'))) return
     if (isMod(key) && input === 'x') {
       if (focusedSession !== undefined) stopSession(focusedSession)
       return
@@ -476,14 +438,13 @@ export function SessionSupervisor({
       if (activePane === 'list' && focusedSession !== undefined) setConfirmDelete(focusedSession.id)
       return
     }
-    if (isPlainReturnInput(input, key)) {
+    if (isPlainReturn(key)) {
       // Enter means "the thing the active column is showing": its action menu
       // for a workspace, that session for the session list. Ctrl/Cmd+Enter keeps
       // the old "start a session in this workspace" shortcut from either column.
       // Row 0 of the list is the new-session card, so it starts a session
       // instead of opening one.
-      if (!inRail) {
-        if (activePane === 'rail' || rowPending()) return
+      if (activePane === 'list') {
         if (sessionIndex === 0) {
           if (selected !== undefined) newSessionIn(selected)
           return
@@ -583,7 +544,6 @@ export function SessionSupervisor({
   const withTabHint = (text: string): string => (tabs.length < 2 ? text : `${text} · ${t('supervisor-hint-tabs')}`)
 
   const listHint = dshBackend ? t('supervisor-hint-list') : t(archiveSessions ? 'supervisor-hint-list-archive' : 'supervisor-hint-list-backend')
-  const workspaceLabel = t('home-section-workspaces', { n: railEntries.length })
   const railHint = rename !== undefined
     ? t('home-hint-rename')
     : confirmRemove !== undefined
@@ -594,19 +554,14 @@ export function SessionSupervisor({
           ? withTabHint(t('home-hint-list'))
           : withTabHint(listHint)
 
-  const showPickerHint = compactRail && menu === undefined && rename === undefined && confirmRemove === undefined
-
   /** Content-local anchor for a keyboard-opened menu (screen coords minus inset). */
   const keyboardMenuAnchor = { col: inset.x + 2, row: inset.y + 3 }
   const filtered = query.trim().length > 0
 
   // Keep the selected directory in one place for DSH and external sources.
   // Wrap instead of animating a marquee; unusually long paths remain in the tooltip.
-  const preview = compactRail ? railEntries[railFocus] : undefined
-  const showPreviewPath = preview !== undefined && railEntries.some(entry => entry.id !== preview.id && entry.title === preview.title)
-  const pathEntry = compactRail ? (showPreviewPath ? preview : undefined) : selected
   const selectedPath = tab === DSH_TAB
-    ? pathEntry?.path === UNREGISTERED_RAIL_ID ? undefined : pathEntry?.path
+    ? selected?.path === UNREGISTERED_RAIL_ID ? undefined : selected?.path
     : foreign.selected?.path || undefined
   const pathWidth = Math.max(1, columns - 2)
   const wrappedPath = selectedPath === undefined ? [] : wrapPathWidth(selectedPath, pathWidth)
@@ -640,7 +595,7 @@ export function SessionSupervisor({
       flexDirection="column"
       width={columns}
       height={rows}
-      onClick={approval !== null ? undefined : menu !== undefined ? closeMenu : tabMenu !== undefined ? closeTabMenu : undefined}
+      onClick={menu !== undefined ? closeMenu : tabMenu !== undefined ? closeTabMenu : undefined}
     >
       <Box height={1} flexShrink={0} overflow="hidden">
         <Box flexGrow={1} flexShrink={1} overflow="hidden">
@@ -664,11 +619,7 @@ export function SessionSupervisor({
           </Box>
         )}
       </Box>
-      {compact ? (
-        <Box height={1} flexShrink={0} onClick={compactRail ? cancelPicker : focusRail}>
-          <Text color="suggestion" bold wrap="truncate-end">{` ← ${compactRail ? t('supervisor-title') : workspaceLabel}`}</Text>
-        </Box>
-      ) : <Divider bleed />}
+      <Divider bleed />
       {pathRows > 0 && (
         <Box flexDirection="column" flexShrink={0} paddingX={1} {...pathTooltip}>
           {pathLines.map((line, index) => <Text key={index} dimColor>{line}</Text>)}
@@ -694,7 +645,7 @@ export function SessionSupervisor({
       )}
       {tab === DSH_TAB && (
       <Box flexDirection="row" flexGrow={1} flexShrink={1} overflow="hidden">
-        {(railVisible || compactRail) && (
+        {railVisible && (
           <ink-box
             style={{ flexDirection: 'column', width: railWidth, height: '100%', flexShrink: 0, overflow: 'hidden' }}
             onClick={focusRail}
@@ -707,7 +658,7 @@ export function SessionSupervisor({
             <Box height={1} flexShrink={0} overflow="hidden" paddingX={1}>
               <Text dimColor>{truncateWidth(
                 railEntries.length === entries.length
-                  ? workspaceLabel
+                  ? t('home-section-workspaces', { n: entries.length })
                   : t('supervisor-workspace-groups', { registered: entries.length, history: railEntries.length - entries.length }),
                 railWidth - 2,
               )}</Text>
@@ -733,12 +684,14 @@ export function SessionSupervisor({
                   onSelect={(event): void => {
                     event.stopImmediatePropagation()
                     setFilterFocused(false)
-                    focusRailRow(absolute)
+                    railRef.current = absolute
+                    setRailFocus(absolute)
                     selectEntry(entry)
                   }}
                   onMenu={(event: ContextMenuEvent): void => {
                     event.stopImmediatePropagation()
-                    focusRailRow(absolute)
+                    railRef.current = absolute
+                    setRailFocus(absolute)
                     const next = { path: entry.path, col: event.col, row: event.row, item: 0 }
                     menuRef.current = next
                     setMenu(next)
@@ -748,9 +701,7 @@ export function SessionSupervisor({
             })}
             <Box flexGrow={1} />
             <Box flexShrink={0} paddingX={1}>
-              <Text dimColor italic wrap={compactRail ? 'truncate-end' : undefined}>
-                <HintLine text={showPickerHint ? t(columns < 44 ? 'supervisor-choose-short' : 'supervisor-choose-workspace') : railHint} />
-              </Text>
+              <Text dimColor italic><HintLine text={railHint} /></Text>
             </Box>
           </ink-box>
         )}
@@ -761,7 +712,7 @@ export function SessionSupervisor({
           </Box>
         )}
 
-        {!compactRail && <Box
+        <Box
           flexDirection="column"
           width={sessionWidth}
           height="100%"
@@ -892,7 +843,7 @@ export function SessionSupervisor({
               <HintLine text={sessionRename !== undefined ? t('supervisor-hint-session-rename') : filtered ? t('supervisor-hint-filter') : withTabHint(listHint)} />
             </Text>
           </Box>
-        </Box>}
+        </Box>
       </Box>
       )}
 
@@ -1015,20 +966,15 @@ export function SessionSupervisor({
         and the user is looking at the list of sessions precisely when they
         want to know which one that is. It renders below the panes rather than
         over them so the row it belongs to stays visible while answering.
-        Keep the pointer shield separate: repainting the prompt must not
-        clear the list under a full-screen absolute ancestor.
       */}
       {approval !== null && (
-        <>
-          <Box position="absolute" top={0} left={0} width={columns} height={rows} />
-          <Box position="absolute" bottom={0} left={0} width={columns} flexDirection="column" paddingBottom={1} opaque>
-            <ApprovalPanel
-              approval={approval}
-              background={approval.agentId !== channel.agentId}
-              onDecide={onApprove}
-            />
-          </Box>
-        </>
+        <Box flexShrink={0} flexDirection="column" position="absolute" bottom={1} left={0} width={columns}>
+          <ApprovalPanel
+            approval={approval}
+            background={approval.agentId !== channel.agentId}
+            onDecide={onApprove}
+          />
+        </Box>
       )}
 
     </Box>

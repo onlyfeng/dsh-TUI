@@ -31,6 +31,7 @@ import type { AgentEvent, AgentEventMeta } from '../src/agent/events.js'
 import type { AgentInput, AgentSession, SubmitPlacement } from '../src/agent/session.js'
 import type { WorkingActivityView } from '../src/adapter/ports/channel-view.js'
 import { ActivityStore } from '../src/dsh-adapter/activity-store.js'
+import { VALIDATED_SDK_VERSION } from '../src/backends/claude/contract.js'
 
 setLang('en')
 let passed = 0
@@ -109,7 +110,6 @@ const { TIPS } = await import('../src/tips.js')
 const tipIndex = TIPS.findIndex(tip => tip.id === 'pit-unknown-cmd')
 if (tipIndex < 0) throw new Error('missing pit-unknown-cmd startup-tip fixture')
 const random = Math.random
-let updateCalls = 0
 let instance: Awaited<ReturnType<typeof ui.render>>
 try {
   Math.random = () => (tipIndex + 0.5) / TIPS.length
@@ -119,7 +119,6 @@ try {
       questionStore: new QuestionStore(),
       approvalStore: new ApprovalStore(),
       onExit: () => undefined,
-      onUpdate: () => { updateCalls += 1 },
       fullscreen: false,
       kernelEntries: kernelEntriesOf(listBackends()),
       trajectorySeen: true,
@@ -161,36 +160,6 @@ try {
     channel.commandCompletions('/rest').some(command => command.name === 'restart')
       && channel.commandCompletions('/kern').some(command => command.name === 'kernel'),
     JSON.stringify(channel.commandCompletions('/re').map(command => command.name)))
-
-  const savedManager = process.env.DSH_TUI_UPDATE_MANAGED_BY
-  try {
-    const hint = 'Open the release console and select the deployment for this workspace. '
-      + 'Review the target version and wait for the current session to finish. '
-      + 'Then run the following command from the deployment checkout: '
-      + 'deploy-tool upgrade --application "Example  Workspace" --channel stable --verify'
-      + '\r\n  deploy-tool status --channel stable'
-    process.env.DSH_TUI_UPDATE_MANAGED_BY = hint
-    await typeLine('/update')
-    stdin.write('\r')
-    check('managed /update renders the full hint and skips the host updater',
-      await settled(() => screen().replace(/\s+/gu, '').includes(hint.replace(/\s+/gu, ''))) && updateCalls === 0, screen())
-    const output = channel.rows.filter(row => row.kind === 'local-output').map(row => row.text)
-    check('managed /update preserves each report line and quoted spaces',
-      output.join('\n') === t('update-managed', { by: hint }).replace(/\r\n/gu, '\n'), output.join('\n'))
-    process.env.DSH_TUI_UPDATE_MANAGED_BY = Array.from({ length: 601 }, (_, i) => `Step ${i + 1}`).join('\n')
-    await typeLine('/update')
-    stdin.write('\r')
-    check('a 601-line update report stays within the local row budget and points to the full CLI output',
-      await settled(() => channel.rows.at(-1)?.text === t('update-managed-more'))
-        && channel.rows.filter(row => row.kind === 'local' || row.kind === 'local-output').length === 600 && updateCalls === 0)
-    delete process.env.DSH_TUI_UPDATE_MANAGED_BY
-    await typeLine('/update')
-    stdin.write('\r')
-    check('unmanaged /update reaches the same host updater', await settled(() => updateCalls === 1), toasts())
-  } finally {
-    if (savedManager === undefined) delete process.env.DSH_TUI_UPDATE_MANAGED_BY
-    else process.env.DSH_TUI_UPDATE_MANAGED_BY = savedManager
-  }
 
   await typeLine('/preset')
   stdin.write('\r')
@@ -979,7 +948,7 @@ for (const route of ['missing', 'ready', 'failed'] as const) {
     stdin.write('\r')
     check('B-1: the wizard is built from THAT row\'s recipe — its version and its target, not a host constant',
       await settled(() => screen().includes(t('sdk-install-title')) && screen().includes(INSTALL_VERSION) && screen().includes(INSTALL_DIR)
-        && !screen().includes('0.3.346')) && asked.join() === 'claude', `${asked.join()} | ${screen()}`)
+        && !screen().includes(VALIDATED_SDK_VERSION)) && asked.join() === 'claude', `${asked.join()} | ${screen()}`)
   } finally {
     instance.unmount()
     channel.releaseContributions()

@@ -21,16 +21,18 @@
 ## 快速开始
 
 - **Windows 一键安装（x64）**：从 [Releases](https://github.com/ccch1mneyyy/dsh-TUI/releases) 下载 `dsh-tui-setup-win-x64.exe` 双击运行——免管理员、全离线，内置 Node 与 DSH。
-- **命令行安装**（Node `^24.22.3 || >=26.13.1`，pnpm ≥10）：下方 npm 发布版最高支持 DSH `0.3.0-rc.2`。使用 `0.3.0-rc.5` 请从本分支源码构建。
+- **命令行安装**（当前 DSH 需 Node `^24.22.3 || >=26.13.1`，pnpm ≥10）：
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.3.0-rc.2 @deepseek-harness-tui/dsh-tui@0.21.3
+npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui
 dsh-tui   # 或短别名 dst
 ```
 
-启动后通过 `/auth`、`/provider` 登录账号（或配置 `DEEPSEEK_API_KEY`），有更新时输入 `/update` 一键对齐整套版本。详见 [安装与快速开始](docs/getting-started.md)。
+> **升级 DSH `0.4.0-rc.1` 前**，请备份 `<DSH_HOME>/storages/` 下的 `workspace.json` 和 `schedule.json`，共享该目录的进程请一起升级。首次启动会把这两个文件单向升级到 v3，DSH 0.3 无法读取升级后的文件。从 TUI 0.22 起，`/update` 跨过这一版本时会先询问。旧版更新器没有这一步。
 
-如果安装由外部工具维护，可将 `DSH_TUI_UPDATE_MANAGED_BY` 设为更新说明。`/update` 和 `dsh-tui update` 会显示这段说明，同时停用后台更新检查。启动器与配置目录中的同版本补丁不一致时，启动也会显示这段说明，两份文件保持原样。
+DSH 0.4 下，`/preset chat` 支持日常对话、搜索和读取网页，`/preset minimal` 提供持久 Shell 和 `read_image`。两者都支持 `/compact`。恢复或分支 Chat 会话要求当前宿主提供可用的 Chat 预设。
+
+启动后通过 `/auth`、`/provider` 登录账号（或配置 `DEEPSEEK_API_KEY`），有更新时输入 `/update` 一键对齐整套版本。详见 [安装与快速开始](docs/getting-started.md)。
 
 > **Windows 安全提示**：Windows 默认 profile 策略为 `danger-full-access` 且免审批，操作敏感凭证或不可信仓库前请先收紧权限。详见 [权限与安全边界](docs/architecture.md#权限与安全边界)。
 
@@ -91,22 +93,9 @@ agy 已打开会话中的 `/login` 可列出声明的登录方法，并通过主
 | `dsh-tui update` · `doctor` · `safe` | 一键对齐版本 · 环境体检 · 只读诊断与救援 profile |
 | `dsh-tui migrate [agent]` | 只读导入 Claude Code / Codex / OMP / zcode / Grok Build 对话 |
 | `/model` `/kernel` `/resume` `/team` `/settings` | 模型与推理强度 · 切内核 · 统一会话管理 · Agent Teams · 设置 |
-| `/copy` · `/copy N` | 复制最近一条助手回复，或从最近一条起倒数第 N 条，默认 1 |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | 侧栏面板 · 展开详情 · 项目历史搜索 · 时间回溯 · 全部快捷键 |
 
-`/copy` 每轮最多计一条文本回复。回复正在输出时，`/copy` 会提示稍后重试。此时可用 `/copy 2` 复制前一条回复。
-
-在线 ZIP 安装器面向当前 DSH 版本，并让 npm 校验 DSH 和 TUI 两个包的引擎要求。在 Windows 上，安装器会分别检查 `npm.cmd` 所在目录和全局命令目录中的 `node.exe`。哪个目录没有该文件，就用 PowerShell 解析到的 `node` 检查版本。
-
-npm 版和便携版运行 `dsh-tui update --help` 时只显示帮助，不初始化运行环境或删除备份。`--` 之前的帮助选项优先于未知参数。其他无效参数返回退出码 2，不打印参数值。
-
-便携版请在终端界面里输入 `/update`。直接运行 `dsh-tui update` 会显示这条指引并返回退出码 2，外部托管安装则显示维护方说明并返回退出码 1。两种情况都不会启动对话。npm 版仍支持命令行更新。
-
-切换界面语言时，`/model` 的缓存补全项和已打开的选择器会更新 DSH 的模型标记，无需重新请求路由。每次打开选择器仍会刷新目录。标记以单行显示，缺少当前语言的译文时回退到英文。
-
 完整命令、Mermaid / LaTeX / Kitty 与 Sixel 图像渲染（无图形协议时对话缩略图自动回退为彩色半块字符）、通知与鼠标交互见 [交互与命令](docs/interaction.md) · [使用说明](docs/user-guide.md)。
-
-在 `/resume` 会话管理页的当前后端标签中，如果终端太窄，无法显示工作区侧栏，按 **←** 或点击 **工作区** 展开列表。用 **↑↓** 移动，按 **Enter** 或 **→** 查看所选工作区的会话。按 **m** 打开可用的工作区操作菜单，按 **Esc** 返回原列表并保留搜索内容。Windows 上的 Orca 使用 VT 输入，避免把方向键拆成多个按键。
 
 ## 插件生态
 

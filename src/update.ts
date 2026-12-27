@@ -13,7 +13,6 @@ import validRange from 'semver/ranges/valid.js'
 import { findPackageRoot } from './utils/packageRoot.js'
 import { shellQuote } from './utils/shellQuote.js'
 import { DATA_DIR } from './utils/paths.js'
-import { updateManagedBy } from './updateManagement.js'
 import { stripResumeArgs } from './sessionHistory.js'
 import { flushUsageStats } from './usageStats.js'
 import { HOST_ENTRY_DELEGATED_ENV, HOST_ENTRY_PATH_ENV, KERNEL_SWITCH_HANDOFF_ENV, RESUME_BACKEND_ENV, RESUME_RETRY_ENV, hostEntryDisabled, type KernelBackendId } from './kernelPrefs.js'
@@ -36,6 +35,7 @@ import { detachHandoffStdin } from './ink/stdin-handoff.js'
 import { runInstallerProcess } from './updateProcess.js'
 import { UPSTREAM_HOST_PACKAGE, UPSTREAM_HOST_PEER_PACKAGE, installedKernelPackageDir, installedKernelVersion, upstreamHostNodeRange } from './dsh-adapter/contract.js'
 import { DSH_PM_ENV, PNPM_RELEASE_AGE_ENV, detectHostInstall, hostCompatibility, hostManualCommands, hostSatisfiesLine, parseHostLineRange, planHostStep, shellEnvPrefix, type HostInstall, type HostStep } from './updateHost.js'
+import type { QuestionStoreLike } from './channel/questions.js'
 import { t } from './i18n.js'
 
 // Re-exported for scripts/verify-update.mjs and the bin launcher, which reads
@@ -94,7 +94,6 @@ export const GLOBAL_LAUNCHER_VERSION_ENV = 'DSH_TUI_LAUNCHER_VERSION'
 export const LAUNCHER_ABSENT_ENV = 'DSH_TUI_LAUNCHER_ABSENT'
 /** `DSH_TUI_UPDATE_LAUNCHER=0` skips the launcher step (pinned installs, diagnosis). */
 export const UPDATE_LAUNCHER_ENV = 'DSH_TUI_UPDATE_LAUNCHER'
-
 /**
  * env marker set on the /restart replacement: its boot logs to restart.log
  * (ordinary launches stay silent, so the file is restart-only evidence).
@@ -496,7 +495,7 @@ export function windowsExtractPlan(downloadPath: string, extractDir: string, tar
 /** Probe for the Windows 10+ built-in bsdtar (missing on older LTSC images). */
 function windowsTarAvailable(): boolean {
   try {
-    execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['--version'], { stdio: 'ignore' })
+    execFileSync('tar', ['--version'], { stdio: 'ignore' })
     return true
   } catch {
     return false
@@ -764,16 +763,10 @@ export async function downloadAndReplaceStandaloneBinary(
         // single-quoted literals — the paths derive from user environment
         // variables, so a raw `'` must never reach the command text.
         const plan = windowsExtractPlan(downloadPath, extractDir, windowsTarAvailable())
-        const tool = plan.tool === 'tar'
-          ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
-          : plan.tool
-        execFileSync(tool, plan.args)
+        execFileSync(plan.tool, plan.args)
       } else {
         execFileSync('unzip', ['-o', downloadPath, '-d', extractDir])
       }
-    } else if (process.platform === 'win32') {
-      // PATH `tar` may be Git's MSYS tar, which reads `C:` as a remote host.
-      execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xzf', downloadPath, '-C', extractDir])
     } else {
       execFileSync('tar', ['-xzf', downloadPath, '-C', extractDir])
     }
@@ -902,9 +895,6 @@ const TUI_UPDATE_CHECK_COALESCE_MS = 30_000
  * or blocks the interactive TUI.
  */
 export function checkForTuiUpdate(): Promise<TuiUpdateInfo | undefined> {
-  // A managed installation answers before the coalescing cell: it must never
-  // return an unmanaged probe's result nor touch the registry.
-  if (updateManagedBy()) return Promise.resolve(undefined)
   const key = isStandaloneRuntime() ? 'standalone' : resolveRegistryBase()
   const now = Date.now()
   if (
@@ -3046,6 +3036,36 @@ export function updatePlanLayers(plan: UpdatePlan): string[] {
   return layers
 }
 
+/** Starting the first 0.4 engine migrates the shared workspace and schedule stores to v3. */
+export function updateStorageMigrationWarning(plan: UpdatePlan): string | undefined {
+  const { host } = plan
+  const cutover = '0.4.0-rc.1'
+  if (plan.blocked || host.kind !== 'install' || host.from === undefined
+      || !lt(host.from, cutover) || !gte(host.to, cutover)) return undefined
+  return t('update-storage-migration', { target: host.to })
+}
+
+/** Keep the interactive TUI alive until the user explicitly accepts the storage migration. */
+export async function confirmUpdateStorageMigration(plan: UpdatePlan, store: QuestionStoreLike): Promise<boolean> {
+  const warning = updateStorageMigrationWarning(plan)
+  if (warning === undefined) return true
+  const proceed = t('update-storage-proceed')
+  const cancel = t('update-storage-cancel')
+  try {
+    const { answers } = await store.ask({ questions: [{
+      id: 'update-storage-migration',
+      question: warning,
+      options: [{ label: cancel }, { label: proceed }],
+      defaultSelected: [cancel],
+      hideCustomInput: true,
+    }] })
+    return answers[0]?.selected[0] === proceed
+  } catch {
+    // Escape and teardown reject the local question. Neither authorizes an update.
+    return false
+  }
+}
+
 /** The installed set, for the "already aligned" notice. */
 export function updatePlanSuite(plan: UpdatePlan): string {
   const tui = plan.tui.kind === 'latest' ? plan.tui.current : installedTuiVersion()
@@ -4345,11 +4365,6 @@ export async function updateTuiAndRestart(
  * @returns Process exit code: 0 on success or already-latest, 1 otherwise.
  */
 export async function cliUpdate(profile: string): Promise<number> {
-  const managed = updateManagedBy()
-  if (managed) {
-    process.stderr.write(`${t('update-managed', { by: managed })}\n`)
-    return 1
-  }
   const plan = await resolveUpdatePlan()
   const state = updatePlanState(plan)
   if (state === 'blocked') {
@@ -4409,6 +4424,8 @@ export async function cliUpdate(profile: string): Promise<number> {
   } else if (plan.tui.kind === 'unknown') {
     process.stdout.write('dsh-tui: version check failed (offline or unreadable install) — falling back to `--latest`.\n')
   }
+  const warning = updateStorageMigrationWarning(plan)
+  if (warning !== undefined) process.stderr.write(`dsh-tui: ${warning}\n`)
   const layers = updatePlanLayers(plan)
   if (layers.length > 0) process.stdout.write(`${t('update-cli-starting', { layers: layers.join(' · ') })}\n`)
 
@@ -4921,8 +4938,7 @@ export async function restartTui(sessionId: string, options: TuiRestartOptions =
         } else if (outcome.kind === 'crashed') {
           // A signal death after the first frame skipped the replacement's
           // own exit cleanup, so the screen and input modes are still its.
-          // Windows reports that death as an exit code with signal null.
-          if (handoff && (signal !== null || process.platform === 'win32')) restoreHandoffScreen()
+          if (handoff && signal !== null) restoreHandoffScreen()
           writeHandoffNotice(
             '\n' + formatHandoffNotice('crashed', {
               name: options.backendName ?? options.backend,

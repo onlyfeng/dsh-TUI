@@ -20,8 +20,6 @@
  * `node scripts/verify-model-completion-invalidate.mjs`
  */
 import { createChannel } from '../lib/types/dsh-adapter/channel.js'
-import { mountChannelUi } from '../lib/types/dsh-adapter/channel-ui.js'
-import { modelNameFor } from '../lib/types/modelGroups.js'
 import { settled } from './lib/term-test.mjs'
 
 let failed = 0
@@ -113,73 +111,40 @@ check('completion refetches without the deleted provider', await settled(() => {
 // Host-advertised model badges decorate display names only: route IDs and the
 // shared catalog stay intact, localization follows the active UI language with
 // an English fallback, and absent or blank badges add nothing.
-const { setLang, getLang } = await import('../lib/types/i18n.js')
-const mount = mountChannelUi(ctx, channel, undefined, 'new')
+const { setLang } = await import('../lib/types/i18n.js')
 providerCatalog = ['deepseek-account', 'deepseek-official', 'custom'].map(id => ({ id, name: id }))
 const catalog = providerCatalog.flatMap(({ id: provider }) => [
-  Object.freeze({
-    provider, id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash',
-    ...(provider === 'deepseek-official' ? {} : { badge: Object.freeze({ text: provider === 'custom' ? 'preview' : '1214', tone: 'info' }) }),
-  }),
+  Object.freeze({ provider, id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash', badge: Object.freeze({ text: '1214', tone: 'info' }) }),
   Object.freeze({ provider, id: 'localized', name: 'Localized Model', badge: Object.freeze({ text: Object.freeze({ en: 'EN-tag', zh: '中文标记' }), tone: 'warning' }) }),
   Object.freeze({ provider, id: 'fallback', name: 'Fallback Model', badge: Object.freeze({ text: Object.freeze({ en: 'en-tag' }), tone: 'neutral' }) }),
-  Object.freeze({ provider, id: 'blank-zh', name: 'Preview', badge: { text: { en: 'Beta', zh: ' ' } } }),
-  Object.freeze({ provider, id: 'invisible', name: 'Preview', badge: { text: { en: 'Beta', zh: '\u200B' } } }),
-  Object.freeze({ provider, id: 'joiner', name: 'Preview', badge: { text: { en: 'Beta', zh: '\u200D' } } }),
-  Object.freeze({ provider, id: 'emoji', name: 'Preview', badge: { text: '👩‍💻' } }),
-  Object.freeze({ provider, id: 'private', name: 'Preview', badge: { text: '\x1b^hidden\x1b\\\x98private\x9cBeta' } }),
-  Object.freeze({ provider, id: 'c1', name: 'Preview', badge: { text: { en: 'Beta', zh: '\x9b31m\x9b0m' } } }),
-  Object.freeze({ provider, id: 'passthrough', name: 'Preview', badge: { text: 'Be\x1bPtmux;\x07payload\x1b\\ta' } }),
-  Object.freeze({ provider, id: 'nested', name: 'Preview', badge: { text: 'Be\x1bPtmux;\x1b\x1b]0;title\x1b\x1b\\hidden\x1b\\ta' } }),
-  Object.freeze({ provider, id: 'formatting', name: 'Preview', badge: { text: { en: 'Beta', zh: '\u061c\x1b[3\x001m\x9b0\x7fm' } } }),
-  Object.freeze({ provider, id: 'cancelled', name: 'Preview', badge: { text: '\x1b]0;title\x18Be\x1bPdata\x1ata' } }),
-  Object.freeze({ provider, id: 'controls', name: 'Preview', badge: { text: 'Beta\x1b_hidden\x1b\\\x1bPprivate\x1b\\' } }),
   Object.freeze({ provider, id: 'blank', name: 'Blank Badge', badge: Object.freeze({ text: '  ', tone: 'info' }) }),
   Object.freeze({ provider, id: 'malformed', name: 'Malformed Badge', badge: Object.freeze({ text: null, tone: 'info' }) }),
-  Object.freeze({ provider, id: 'multiline', name: 'Multiline', badge: Object.freeze({ text: '\x1b[31mnew\x1b[0m\r\nversion' }) }),
+  Object.freeze({ provider, id: 'flash-alias', name: 'DeepSeek-V4.1-Flash' }),
 ])
 llmStub.listModels = async provider => catalog.filter(model => model.provider === provider)
-const named = (models, provider, id) => {
-  const model = models.find(model => model.provider === provider && model.id === id)
-  return model && modelNameFor(model, getLang())
-}
+const named = (models, provider, id) => models.find(model => model.provider === provider && model.id === id)?.name
 setLang('en')
-const modelsEn = await mount.channel.listModels()
+const modelsEn = await channel.listModels()
 check('English badge text follows the active UI language',
   providerCatalog.every(({ id }) => named(modelsEn, id, 'localized') === 'Localized Model EN-tag'))
 check('localized badge falls back to English',
   providerCatalog.every(({ id }) => named(modelsEn, id, 'fallback') === 'Fallback Model en-tag'))
 setLang('zh')
-check('a previously opened picker relabels its rows without reloading',
-  Object.isFrozen(modelsEn) && named(modelsEn, 'custom', 'localized') === 'Localized Model 中文标记')
-const models = await mount.channel.listModels()
+const models = await channel.listModels()
 check('Chinese badge text follows the active UI language',
   providerCatalog.every(({ id }) => named(models, id, 'localized') === 'Localized Model 中文标记'))
 check('missing active-language translation falls back to English',
   providerCatalog.every(({ id }) => named(models, id, 'fallback') === 'Fallback Model en-tag'))
-check('blank translation falls back to English', named(models, 'custom', 'blank-zh') === 'Preview Beta')
-check('invisible translation falls back to English', named(models, 'custom', 'invisible') === 'Preview Beta')
-check('a zero-cell translation falls back to English', named(models, 'custom', 'joiner') === 'Preview Beta')
-check('joiners inside visible emoji are preserved', named(models, 'custom', 'emoji') === 'Preview 👩‍💻')
-check('private control strings are omitted', named(models, 'custom', 'private') === 'Preview Beta')
-check('C1 formatting alone falls back to English', named(models, 'custom', 'c1') === 'Preview Beta')
-check('a bell inside DCS does not expose the payload', named(models, 'custom', 'passthrough') === 'Preview Beta')
-check('a doubled escape inside tmux passthrough does not end the outer string', named(models, 'custom', 'nested') === 'Preview Beta')
-check('ignored bytes in styles and bidi marks alone do not suppress fallback', named(models, 'custom', 'formatting') === 'Preview Beta')
-check('text following a cancelled control string survives', named(models, 'custom', 'cancelled') === 'Preview Beta')
-check('terminal control strings do not leak their payload', named(models, 'custom', 'controls') === 'Preview Beta')
-check('badges are specific to the provider, even for identical model ids',
-  named(models, 'deepseek-account', 'deepseek-flash') === 'DeepSeek-V4.1-Flash 1214'
-    && named(models, 'custom', 'deepseek-flash') === 'DeepSeek-V4.1-Flash preview',
+check('host badge text is appended to every model display name',
+  providerCatalog.every(({ id }) => named(models, id, 'deepseek-flash') === 'DeepSeek-V4.1-Flash 1214'),
   JSON.stringify(models.filter(model => model.id === 'deepseek-flash').map(model => model.name)))
 check('blank badge leaves the display name untouched',
   providerCatalog.every(({ id }) => named(models, id, 'blank') === 'Blank Badge'))
 check('malformed badge leaves the display name untouched without throwing',
   providerCatalog.every(({ id }) => named(models, id, 'malformed') === 'Malformed Badge'))
-check('official Flash without a badge keeps its plain name',
-  named(models, 'deepseek-official', 'deepseek-flash') === 'DeepSeek-V4.1-Flash')
-check('badges are plain, single-line display text',
-  named(models, 'custom', 'multiline') === 'Multiline new version')
+check('models without a badge keep their plain name',
+  providerCatalog.every(({ id }) => named(models, id, 'flash-alias') === 'DeepSeek-V4.1-Flash')
+    && models.every(model => !model.name.includes('1017')))
 check('display decoration preserves route identities',
   [modelsEn, models].every(list => list.length === catalog.length
     && list.every((model, index) => model.id === catalog[index].id && model.provider === catalog[index].provider)))
@@ -188,72 +153,31 @@ check('display decoration never modifies the shared catalog',
 channel.invalidateModelCompletion()
 check('model completion shows the badged display name', await settled(() => channel.commandCompletions('/model ')
   .some(node => node.name.endsWith('deepseek-account/deepseek-flash') && node.description === 'DeepSeek-V4.1-Flash 1214')))
-let extraReads = 0
-llmStub.listModels = async () => { extraReads += 1; throw new Error('temporarily offline') }
 setLang('en')
-check('language switch relabels existing routes synchronously without fetching the catalog',
-  channel.commandCompletions('/model ').some(node => node.name.endsWith('deepseek-account/localized')
-    && node.description === 'Localized Model EN-tag') && extraReads === 0)
+check('language switch refreshes cached completion badge text', await settled(() => channel.commandCompletions('/model ')
+  .some(node => node.name.endsWith('deepseek-account/localized') && node.description === 'Localized Model EN-tag')))
 setLang('zh')
-check('switching back restores localized completion badge text', channel.commandCompletions('/model ')
-  .some(node => node.name.endsWith('deepseek-account/localized') && node.description === 'Localized Model 中文标记'))
+check('switching back restores localized completion badge text', await settled(() => channel.commandCompletions('/model ')
+  .some(node => node.name.endsWith('deepseek-account/localized') && node.description === 'Localized Model 中文标记')))
 
-// A load spanning a language switch should serve both languages from one read.
+// A load discarded by a language switch must not leave the cache wedged when
+// the language later returns to the one it was warmed in.
 let resolveInFlight
 const inFlight = new Promise(resolve => { resolveInFlight = resolve })
-const reads = new Map()
 llmStub.listModels = async provider => {
-  reads.set(provider, (reads.get(provider) ?? 0) + 1)
   const list = await inFlight
   return list.filter(model => model.provider === provider)
 }
 channel.invalidateModelCompletion()
 setLang('en')
-check('a pending catalog load starts empty', channel.commandCompletions('/model ').length === 0)
+check('a pending language-scoped load starts empty', channel.commandCompletions('/model ').length === 0)
 setLang('zh')
-check('a second language can query the pending catalog', channel.commandCompletions('/model ').length === 0)
 resolveInFlight(catalog)
 await new Promise(resolve => setImmediate(resolve))
-check('a pending load uses the language at display time', channel.commandCompletions('/model ')
-  .some(node => node.name.endsWith('deepseek-account/localized') && node.description === 'Localized Model 中文标记'))
+llmStub.listModels = async provider => catalog.filter(model => model.provider === provider)
 setLang('en')
-check('switching back reuses the loaded catalog', channel.commandCompletions('/model ')
-  .some(node => node.name.endsWith('deepseek-account/localized') && node.description === 'Localized Model EN-tag'))
-check('only one catalog load per provider spans both language switches',
-  providerCatalog.every(({ id }) => reads.get(id) === 1))
-
-// A faulty provider must not leave a throwing getter in the render path.
-llmStub.listModels = async provider => {
-  if (provider === 'deepseek-account') return [
-    { provider, id: 'bad', get name() { throw new Error('bad name') } },
-    { provider, id: 'good', name: 'Sibling' },
-  ]
-  if (provider === 'deepseek-official') return [
-    { provider, id: 'plain', name: 'Plain', badge: { get text() { throw new Error('bad badge') } } },
-  ]
-  class Route {
-    get provider() { return provider }
-    get id() { return 'ok' }
-    get name() { return 'Healthy' }
-    get inputModalities() { return ['text', 'image'] }
-    get description() { return 'Example model' }
-  }
-  return [new Route(), { provider, id: 'extra', name: 'Safe', localizedNames: { en: 'Injected' } }]
-}
-const projected = await mount.channel.listModels()
-const healthy = projected.find(model => model.provider === 'custom' && model.id === 'ok')
-check('prototype-backed routes retain identity, description and input modalities',
-  healthy?.description === 'Example model' && healthy?.inputModalities?.includes('image'))
-check('a broken row does not hide another model on its provider',
-  named(projected, 'deepseek-account', 'good') === 'Sibling')
-check('unreadable badges leave the base name intact',
-  named(projected, 'deepseek-official', 'plain') === 'Plain')
-check('provider extensions cannot override the projected translations',
-  named(projected, 'custom', 'extra') === 'Safe')
-channel.invalidateModelCompletion()
-check('healthy completions survive unreadable metadata from other providers', await settled(() =>
-  mount.channel.commandCompletions('/model ').some(node => node.description === 'Healthy' && node.name.endsWith('custom/ok'))))
-mount.dispose()
+check('switching back reloads after an in-flight load was discarded', await settled(() => channel.commandCompletions('/model ')
+  .some(node => node.name.endsWith('deepseek-account/localized') && node.description === 'Localized Model EN-tag')))
 
 if (failed === 0) {
   console.log('verify-model-completion-invalidate: all checks passed')

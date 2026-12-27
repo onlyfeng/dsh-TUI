@@ -1,7 +1,5 @@
 import React from 'react'
 import { t, getLang, setLang, isLang, writeLangPref, readLangPref, subscribeLang, LANGS, type Lang } from '../i18n.js'
-import { updateManagedBy } from '../updateManagement.js'
-import { MAX_ROWS } from '../channel/transcript.js'
 import { installedKernelVersion } from '../dsh-adapter/contract.js'
 import { readThemePref } from '../themePrefs.js'
 import { presetOverrideFromEnv, readPresetPref } from '../presetPrefs.js'
@@ -30,9 +28,8 @@ import type { LlmModelInfo, LlmProviderInfo } from '../adapter/ports/channel-vie
 import type { CustomAcpManagerHost } from '../adapter/ports/acp-backends.js'
 import { cleanBlockLines, cleanCommandReport, cleanRenderText, cleanScalarText } from '../dsh-adapter/sanitize.js'
 import { readModelRecents, recordModelUse, type ModelRecentsRef } from '../modelRecents.js'
-import { modelNameFor } from '../modelGroups.js'
-import { isAcpKernelEntry, normalizeAcpBackendTarget, resolveBackendCommandLine, WORKING_GATE_NOTICES } from '../commands.js'
-import { presetDeprecationMessage, takePresetDeprecationNotices } from '../preset-deprecation.js'
+import { isAcpKernelEntry, normalizeAcpBackendTarget, resolveBackendCommandLine, slashTokenAtCaret, WORKING_GATE_NOTICES } from '../commands.js'
+import { presetRemovedMessage, takePresetFallbackNotices } from '../preset-migration.js'
 import type { ChannelUi as Channel } from '../adapter/channel/ui-policy.js'
 import { sessionCwdMatches, type ChatRow, type ComposerImageRef, type EffortOption, type ExternalCommandOutcome, type PermissionPresetSnapshot, type PresetOption, type SkillInfo } from '../dsh-adapter/channel.js'
 import type { QuestionStore } from '../channel/questions.js'
@@ -996,11 +993,11 @@ export function Chat({
   /** Switch + record: every successful switch feeds the /model recents group
    *  (picker Enter/click, `/model provider/id`, the wizard's live switch,
    *  and /reload's applied model all ride this one path). */
-  const switchModelRecorded = (provider: string, id: string, model?: LlmModelInfo): Promise<boolean> => {
-    if (model) channel.notify(t('model-switching', { name: modelNameFor(model, getLang()) }))
+  const switchModelRecorded = (provider: string, id: string, name?: string): Promise<boolean> => {
+    if (name !== undefined) channel.notify(t('model-switching', { name }))
     return channel.switchModel(provider, id).then((ok) => {
       if (!ok) return ok
-      if (model) channel.notify(t('model-switched', { name: modelNameFor(model, getLang()) }))
+      if (name !== undefined) channel.notify(t('model-switched', { name }))
       if (modelProviderTabs) setModelRecents(recordModelUse({ provider, id }, undefined, recentsBackend))
       return ok
     })
@@ -1080,7 +1077,7 @@ export function Chat({
     onCancel: () => dispatchOverlay({ type: 'close-if', kind: 'model' }),
     onPick: (model, effort) => {
       dispatchOverlay({ type: 'close-if', kind: 'model' })
-      void switchModelRecorded(model.provider, model.id, model).then(ok => {
+      void switchModelRecorded(model.provider, model.id, model.name).then(ok => {
         // Validate/apply on the adopted route; a refused switch leaves both
         // the live effort and its persisted preference untouched.
         if (ok && effort !== undefined) return channel.setEffort(effort)
@@ -2182,7 +2179,7 @@ export function Chat({
   React.useEffect(() => {
     if (!launchpadCoverScreenUp) launchpadCoverRef.current = false
   }, [launchpadCoverScreenUp])
-  // Deprecated presets announce themselves once per process. `composePreset`
+  // Removed presets announce their fallback once per process. `composePreset`
   // records the hit once `presets.mount` succeeds (startup, resume, /new,
   // fork, rewind, /bg and detached background dispatch all funnel through it);
   // draining here keeps the message out of stderr (invisible once the TUI owns
@@ -2192,18 +2189,18 @@ export function Chat({
   const heldBootScreenPending =
     heldBootScreensRef.current !== undefined
     && (heldBootScreensRef.current.onboarding || heldBootScreensRef.current.home)
-  const deprecationToastVisible =
+  const migrationToastVisible =
     !onboardingOpen
     && !heldBootScreenPending
     && channel.pluginScene === undefined
     && !(launchpadCoverScreenUp && launchpadGate())
   React.useEffect(() => {
-    if (!deprecationToastVisible) return
-    for (const hit of takePresetDeprecationNotices()) {
-      const message = presetDeprecationMessage(hit.id, hit.resolved)
+    if (!migrationToastVisible) return
+    for (const hit of takePresetFallbackNotices()) {
+      const message = presetRemovedMessage(hit.id, hit.resolved)
       if (message !== undefined) channel.notify(message, { color: 'warning', timeoutMs: 10000 })
     }
-  }, [channel, channel.agentPreset, channel.sessionId, agentViewRows.length, deprecationToastVisible])
+  }, [channel, channel.agentPreset, channel.sessionId, agentViewRows.length, migrationToastVisible])
   /**
    * 从落地页出发的交互要开整屏前先授权（配合 `launchpadGate`）：调用点只在
    * 落地页自己的回调里（onAction / onSubmit / onCommandPick / onEscape）。
@@ -3506,10 +3503,8 @@ export function Chat({
         const parts = rawInput.trim().split(/\s+/).filter(Boolean)
         if (parts[0] === 'status') {
           setHelpOpen(false)
-          const deprecationNotice = presetDeprecationMessage(channel.agentPreset)
           channel.pushLocal('/preset', [
             t('preset-current', { name: channel.agentPreset ?? t('preset-roster-missing') }),
-            ...(deprecationNotice === undefined ? [] : [deprecationNotice]),
             t('preset-switch-hint'),
             t('preset-persist-hint'),
             t('preset-lock-hint'),
@@ -3803,7 +3798,7 @@ export function Chat({
               channel.notify(t('model-unknown', { spec }), { color: 'error', timeoutMs: 8000 })
               return
             }
-            void switchModelRecorded(provider, id, model)
+            void switchModelRecorded(provider, id, model.name)
           })
           return true
         }
@@ -4645,16 +4640,9 @@ export function Chat({
         channel.pushLocal('/mcp', channel.mcpStatus())
         return true
       }
-      case 'update': {
+      case 'update':
         setHelpOpen(false)
-        const managed = updateManagedBy()
-        if (managed) {
-          const report = t('update-managed', { by: managed })
-          const lines = report.split(/\r\n|[\r\n]/u)
-          // One row for the command and, if needed, one for the continuation hint.
-          if (lines.length >= MAX_ROWS) lines.splice(MAX_ROWS - 2, lines.length, t('update-managed-more'))
-          channel.pushLocal('/update', lines, { lineLimit: report.length, preserveWhitespace: true })
-        } else if (onUpdate === undefined) {
+        if (onUpdate === undefined) {
           channel.notify(t('update-unavailable'), { color: 'warning' })
         } else if (channel.working) {
           channel.notify(t(WORKING_GATE_NOTICES.update), { color: 'warning' })
@@ -4663,7 +4651,6 @@ export function Chat({
           onUpdate()
         }
         return true
-      }
       case 'reload': {
         // pi-style soft reload: re-read the persisted preference files
         // (~/.dsh-tui/{theme,lang,agent-preset,model,working-activity}.json)
@@ -7493,6 +7480,7 @@ export function Chat({
         ? { text: t('status-starting', { backend: channel.backendCapabilities?.backendLabel ?? 'DSH' }), color: 'warning' as const }
         : undefined
       : { text: lastNotification.text, ...(lastNotification.color === undefined ? {} : { color: lastNotification.color }) }
+    const launchpadSlashToken = slashTokenAtCaret(launchpadDraft, launchpadCaret)
     const launchpad = (
       <Launchpad
         query={launchpadDraft}
@@ -7595,8 +7583,10 @@ export function Chat({
             : presetOptions.find(option => option.id === channel.agentPreset)?.name ?? channel.agentPreset
         }
         permission={launchpadPermission}
-        commands={launchpadOverlayUp || !launchpadDraft.startsWith('/') ? undefined : channel.commandCompletions(launchpadDraft)}
-        commandCompletions={text => channel.commandCompletions(text)}
+        commands={launchpadOverlayUp || (!launchpadDraft.startsWith('/') && launchpadSlashToken?.midMessage !== true)
+          ? undefined
+          : channel.commandCompletions(launchpadDraft, launchpadCaret)}
+        commandCompletions={(text, cursor) => channel.commandCompletions(text, cursor)}
         onCommandPick={submitLaunchpad}
         cwd={channel.displayCwd}
         branch={channel.gitBranch}

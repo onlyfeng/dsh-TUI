@@ -99,26 +99,10 @@ const CSI = '\x1b['
 
 // --- 0. host capability gate ------------------------------------------------
 
-const inheritedProgram = process.env.TERM_PROGRAM
-try {
-  delete process.env.TERM_PROGRAM
-  checkBoolean(
-    'native Windows terminals without TERM_PROGRAM enable win32-input-mode',
-    supportsWin32InputMode('win32', undefined, undefined, {}),
-    true,
-  )
-} finally {
-  if (inheritedProgram !== undefined) process.env.TERM_PROGRAM = inheritedProgram
-}
 checkBoolean(
-  'Orca on Windows keeps VT arrows intact instead of decoding a standalone Escape',
-  supportsWin32InputMode('win32', 'Orca', '1.0.0', {}),
-  false,
-)
-checkBoolean(
-  'lowercase Orca with no version also keeps VT input',
-  supportsWin32InputMode('win32', 'orca', '', {}),
-  false,
+  'native Windows terminals enable win32-input-mode',
+  supportsWin32InputMode('win32', undefined, undefined, {}),
+  true,
 )
 checkBoolean(
   'Termy-style xterm.js hosts keep standard VT input on Windows',
@@ -147,7 +131,7 @@ for (const environment of [
     supportsWin32InputMode('win32', 'vscode', '1.103.0', environment), false)
 }
 checkBoolean('empty markers and an inactive opt-out preserve native Windows support',
-  supportsWin32InputMode('win32', '', '', {
+  supportsWin32InputMode('win32', undefined, undefined, {
     NVIM: '', VIM_TERMINAL: '', DSH_TUI_DISABLE_WIN32_INPUT_MODE: '0',
   }), true)
 
