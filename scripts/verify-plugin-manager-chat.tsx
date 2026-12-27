@@ -41,7 +41,7 @@ import type {
   PluginSpecInspection,
 } from '@deepseek-ai/dsh-plugin-manager/types'
 
-const [{ Writable, PassThrough }, { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync }, { tmpdir }, { join }, React, { Terminal: XTerm }, ui, { Chat }, { QuestionStore }, { ApprovalStore }, { createChannel }, { setLang, t }, { pluginReport, parsePluginArgs }, { kernelEntriesOf }, { listBackends }, { findText, settle, settled, sleep, viewportLines }, { Context }, { createPluginInstallFlow, createPluginInstallEntry }, { COMPOSITION_PACKAGE }, { pathToFileURL }, { createDshSession }, { PluginInstallPane },
+const [{ Writable, PassThrough }, { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync }, { tmpdir }, { join, isAbsolute }, React, { Terminal: XTerm }, ui, { Chat }, { QuestionStore }, { ApprovalStore }, { createChannel }, { setLang, t }, { pluginReport, parsePluginArgs }, { kernelEntriesOf }, { listBackends }, { findText, settle, settled, sleep, viewportLines }, { Context }, { createPluginInstallFlow, createPluginInstallEntry }, { COMPOSITION_PACKAGE }, { pathToFileURL }, { createDshSession }, { PluginInstallPane },
   { createPluginManageFlow, createPluginManageEntry, residueWatchOf },
   { CORE_BUNDLES, HOST_BUNDLE }, { loadFirstPartyFeed }, { PluginManagePane }, { backendDataDir },
   { createTeamCommandEntry }, { applySidePanelSplitEnabled }] = await Promise.all([
@@ -3108,7 +3108,9 @@ for (const [fullscreen, columns, service] of [
       // before anything reads it, and anything else is a registry name.
       inspect: (spec: string) => {
         const path = spec.replace(/^(?:file|link):/u, '')
-        if (path.startsWith('/')) {
+        // Windows absolute specs are `C:\…`, not `/…`. A drive path that
+        // misses this branch is inspected as the registry package itself.
+        if (isAbsolute(path) || path.startsWith('/')) {
           return Promise.resolve(path.endsWith('.tgz')
             ? { status: 'accepted', kind: 'tarball', bundle: null, registry: null } as const
             : { status: 'accepted', kind: 'path', name: manifest.name, version: manifest.version, bundle: true, registry: null } as const)

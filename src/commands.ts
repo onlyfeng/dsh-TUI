@@ -16,6 +16,7 @@ import { ACP_BUILTIN_PRESET_IDS } from './adapter/ports/acp-backends.js'
  */
 
 import { getLang, tOr } from './i18n.js'
+import { updateManagedBy } from './updateManagement.js'
 
 /** One child in a slash-command tree contributed by a local feature/plugin. */
 export interface CommandCompletionNode {
@@ -78,7 +79,7 @@ export const LOCAL_COMMANDS: LocalCommand[] = [
   { name: 'tree', description: 'Browse the session family tree (rewind / fork / adopt)' },
   { name: 'fork', description: 'Fork the current session into a resumable copy' },
   { name: 'export', description: 'Save the session as a Markdown file' },
-  { name: 'copy', description: 'Copy an assistant reply to the clipboard (/copy N = Nth-latest)' },
+  { name: 'copy', description: '/copy N Copy Nth last (default 1) reply to clipboard' },
   { name: 'btw', description: 'Ask a quick side question without interrupting the conversation' },
   { name: 'trace', description: 'Show the session event trace timeline' },
   { name: 'agentview', description: 'Open the agent view (all sessions)' },
@@ -310,7 +311,7 @@ const BOOT_SAFE_COMMAND_NAMES: ReadonlySet<string> = new Set([
 
 /** Whether a command name (no slash) may run before the channel is ready. */
 export function isBootSafeCommand(name: string): boolean {
-  return BOOT_SAFE_COMMAND_NAMES.has(name)
+  return BOOT_SAFE_COMMAND_NAMES.has(name) || (name === 'update' && updateManagedBy() !== undefined)
 }
 
 /**

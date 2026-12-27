@@ -212,6 +212,7 @@ async function feed(name: string, session: Awaited<ReturnType<typeof openClaudeS
 const roots = mkdtempSync(join(tmpdir(), 'dsh-tui-task-roots-'))
 const inside = join(roots, 'claude-1000', 'proj', 'sess', 'tasks')
 const outside = mkdtempSync(join(tmpdir(), 'dsh-tui-task-outside-'))
+const linked = process.platform === 'win32' ? join(inside, 'linked') : inside
 mkdirSync(inside, { recursive: true })
 {
   const allowed = [roots]
@@ -227,8 +228,10 @@ mkdirSync(inside, { recursive: true })
   }
   writeFileSync(join(outside, 'tid2.output'), 'secret')
   check('a file outside the CLI\'s directories is refused', refused(join(outside, 'tid2.output'), 'tid2'))
-  symlinkSync(join(outside, 'tid2.output'), join(inside, 'tid2.output'))
-  check('a symlink inside that resolves outside is refused', refused(join(inside, 'tid2.output'), 'tid2'))
+  // Directory junctions exercise realpath containment without Windows file-link privileges.
+  if (process.platform === 'win32') symlinkSync(outside, linked, 'junction')
+  else symlinkSync(join(outside, 'tid2.output'), join(inside, 'tid2.output'))
+  check('a symlink inside that resolves outside is refused', refused(join(linked, 'tid2.output'), 'tid2'))
   writeFileSync(join(inside, 'other.output'), 'x')
   check('a file not named <taskId>.output is refused', refused(join(inside, 'other.output'), 'tid3'))
   check('a relative path is refused', refused('tasks/tid1.output', 'tid1'))
@@ -444,11 +447,19 @@ mkdirSync(inside, { recursive: true })
     check('the job settles; its output file stays the reported one', await settled(() => channel.backgroundJobs[0]?.status === 'completed') && channel.backgroundJobs[0]!.outputFile === outputFile)
     // A path the CLI never reported is never read.
     check('readOutput refuses a task with no reported file', await session.capabilities.tasks!.readOutput!('never-reported').then(() => false, () => true))
-    // Named right, in the temp dir, but a symlink to a file outside it.
-    symlinkSync(process.execPath, join(inside, 'evil.output'))
-    query.emit({ type: 'user', tool_use_result: { backgroundTaskId: 'evil' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c-evil', content: `Command running in background with ID: evil. Output is being written to: ${join(inside, 'evil.output')}. You will be notified.` }] } })
+    const reported = join(linked, 'evil.output')
+    if (process.platform === 'win32') {
+      // Keep the junction target outside the default temp root for this read.
+      process.env.TEMP = process.env.TMP = roots
+      writeFileSync(join(outside, 'evil.output'), 'secret')
+    } else {
+      symlinkSync(process.execPath, reported)
+    }
+    query.emit({ type: 'user', tool_use_result: { backgroundTaskId: 'evil' }, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c-evil', content: `Command running in background with ID: evil. Output is being written to: ${reported}. You will be notified.` }] } })
     await tick()
-    check('readOutput refuses a reported path outside the CLI\'s directories', await session.capabilities.tasks!.readOutput!('evil').then(() => false, () => true))
+    await assert.rejects(session.capabilities.tasks!.readOutput!('evil'), {
+      message: claudeText('claude-task-output-refused', { id: 'evil' }),
+    })
   } finally {
     channel.releaseContributions()
     await session.dispose()

@@ -366,8 +366,8 @@ assert.match(
 const unplaced = manager.reconcile([])
 assert.match(
   unplaced,
-  new RegExp(`a=d,d=i,i=${replacementImageId},p=1`, 'u'),
-  'a node leaving the frame deletes only its placement',
+  new RegExp(`a=d,d=i,i=${replacementImageId},q=2;`, 'u'),
+  'the last placement is cleared by image id, including on xterm.js',
 )
 assert.doesNotMatch(unplaced, /a=d,d=I/u, 'image data stays uploaded while dormant')
 const replacedAgain = manager.reconcile([replacementPlacement])
@@ -613,13 +613,29 @@ const removeSharedPeer = sharedManager.reconcile([
 assert.match(removeSharedPeer, /a=d,d=i,i=\d+,p=\d+/u)
 assert.doesNotMatch(removeSharedPeer, /a=d,d=I/u)
 const removeLastPeer = sharedManager.reconcile([])
-assert.match(removeLastPeer, /a=d,d=i,i=\d+,p=\d+/u, 'the last placement is deleted')
+assert.match(removeLastPeer, /a=d,d=i,i=201,q=2;/u, 'the last placement is deleted by image id')
 assert.doesNotMatch(removeLastPeer, /a=d,d=I/u, 'shared data stays uploaded while dormant')
 assert.equal(
   [...sharedManager.deleteAll().matchAll(/a=d,d=I,i=\d+/gu)].length,
   1,
   'deleteAll releases shared terminal image data exactly once',
 )
+
+// The landing page unmounts its centered portrait and the chat header mounts
+// its own. Even when both use the same cached raster, remove the old physical
+// placement before placing the new one. Orca's xterm.js ignores a physical
+// placement delete that includes p=.
+const splashManager = new KittyGraphicsManager({ firstImageId: 301 })
+splashManager.reconcile([{ ...sharedPlacement, node: sharedNodeA, x: 50 }])
+const switchToChat = splashManager.reconcile([{ ...sharedPlacement, node: sharedNodeB }])
+assert.match(switchToChat, /a=d,d=i,i=301,q=2;.*a=p,i=301,p=2,/su)
+assert.doesNotMatch(switchToChat, /a=t,/u, 'moving the cached portrait to chat needs no upload')
+splashManager.reconcile([
+  { ...sharedPlacement, node: sharedNodeB },
+  { ...sharedPlacement, node: sharedNodeC, x: 50 },
+])
+assert.equal(splashManager.reconcile([]), '\x1b_Ga=d,d=i,i=301,q=2;\x1b\\',
+  'removing all placements of one image clears it once')
 
 const query = kittyGraphics(31)
 assert.equal(
@@ -1299,7 +1315,7 @@ assert.ok(
   await settled(
     () =>
       stdout.output.slice(beforeFallbackRestore).includes('▓▓▓▓') &&
-      /a=d,d=i,i=\d+,p=\d+/u.test(stdout.output.slice(beforeFallbackRestore)),
+      /a=d,d=i,i=\d+,q=2;/u.test(stdout.output.slice(beforeFallbackRestore)),
   ),
   'removing a source must restore fallback cells and delete its placement',
 )
@@ -1416,10 +1432,13 @@ try {
   }
   assert.ok(await settled(() => galleryInk.frontFrame.images?.length === 9 && galleryStdout.output.includes('a=p,i=')),
     'all nine decoded sources fit at ordinary cell density')
-  const beforeHiDpi = galleryStdout.output.length
+  const beforeResize = galleryStdout.output.length
   galleryStdout.emit('resize')
-  assert.ok(await settled(() => galleryStdout.output.slice(beforeHiDpi).includes(cellSizeQuery.request)),
+  assert.ok(await settled(() => galleryStdout.output.slice(beforeResize).includes(cellSizeQuery.request)),
     'a same-grid resize must refresh the gallery pixel budget')
+  // ConPTY can repaint the old density during resize. Count uploads for the
+  // new density starting with the reply that supplies those measurements.
+  const beforeHiDpi = galleryStdout.output.length
   galleryStdin.write('\x1b[6;76;36t\x1b[4;3040;2880t' + '\x1b[?61;4c'.repeat(3))
   assert.ok(await settled(() => galleryInk.frontFrame.images?.length === 6),
     'only six 828x836 RGBA rasters fit the 16 MiB frame budget')

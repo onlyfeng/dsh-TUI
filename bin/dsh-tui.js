@@ -52,15 +52,6 @@ if (process.platform === 'linux') {
   }
 }
 
-if (process.platform === 'win32' && process.env.DSH_TUI_STANDALONE_BINARY && process.argv[2] !== 'safe') {
-  try {
-    const oldBinary = `${process.env.DSH_TUI_STANDALONE_BINARY}.old`
-    if (existsSync(oldBinary)) rmSync(oldBinary, { force: true })
-  } catch {
-    // Best effort cleanup.
-  }
-}
-
 const here = dirname(fileURLToPath(import.meta.url))
 const ownDir = dirname(here)
 
@@ -568,6 +559,10 @@ const MSG = {
       missing: '缺失',
     },
   },
+  updateManaged: {
+    en: by => `This installation is managed externally. To update: ${by}`,
+    zh: by => `此安装由部署工具管理。更新方式：${by}`,
+  },
   updateUnavailable: {
     en:
       `[dsh-tui] \`update\` needs the profile's compiled copy, but it is missing or too old to carry the CLI entry.\n` +
@@ -611,8 +606,8 @@ const MSG = {
       `  -h, --help             显示本帮助（不修改当前安装）`,
   },
   updateUnknownArg: {
-    en: arg => `[dsh-tui] \`update\` does not accept \`${arg}\`. Run \`dsh-tui update --help\` for usage.`,
-    zh: arg => `[dsh-tui] \`update\` 不接受参数 \`${arg}\`。运行 \`dsh-tui update --help\` 查看用法。`,
+    en: '[dsh-tui] `update` does not accept arguments. Run `dsh-tui update --help` for usage.',
+    zh: '[dsh-tui] `update` 不接受参数。运行 `dsh-tui update --help` 查看用法。',
   },
   helpText: {
     en:
@@ -666,6 +661,31 @@ const MSG = {
   },
 }
 const msg = key => MSG[key][lang]
+
+// Help and argument errors must leave the profile and Windows backup untouched.
+const subcommand = process.argv[2]
+if (subcommand === 'update' && process.argv.length > 3) {
+  const args = process.argv.slice(3)
+  const separator = args.indexOf('--')
+  const options = separator < 0 ? args : args.slice(0, separator)
+  // Never quote the rejected argument. Even a short option may contain a value.
+  const help = options.some(arg => arg === 'help' || arg === '--help' || arg === '-h')
+  const stream = help ? process.stdout : process.stderr
+  const message = msg(help ? 'updateHelpText' : 'updateUnknownArg')
+  stream.once('error', () => process.exit(help ? 1 : 2))
+  const error = await new Promise(resolve => stream.write(message + '\n', resolve))
+  process.exit(help ? (error ? 1 : 0) : 2)
+}
+
+const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
+if (process.platform === 'win32' && process.env.DSH_TUI_STANDALONE_BINARY && subcommand !== 'safe' && !updateHint) {
+  try {
+    const oldBinary = `${process.env.DSH_TUI_STANDALONE_BINARY}.old`
+    if (existsSync(oldBinary)) rmSync(oldBinary, { force: true })
+  } catch {
+    // Best effort cleanup.
+  }
+}
 
 // 与包入口的 force-production-react 保持一致：工作区 NODE_ENV 不能启用
 // React 开发构建的无界渲染插桩，调试须显式设置 DSH_TUI_REACT_DEV=1。
@@ -721,7 +741,6 @@ const GENERATED_FILE_ENTRIES = new Set([
 // `dsh-tui --help` 在没装 dsh、profile 残缺时也必须能出（否则求助命令
 // 本身先触发一轮安装）。后续位置的同名字符串不截获，保持既有透传与
 // 工作区目标嗅探行为不变。
-const subcommand = process.argv[2]
 if (subcommand === 'version' || subcommand === '--version' || subcommand === '-v') {
   const role = runningInsideProfile ? 'profile' : 'launcher'
   console.log(`${PACKAGE} ${ownVersion ?? 'unknown'} (${role})`)
@@ -732,19 +751,6 @@ if (subcommand === 'version' || subcommand === '--version' || subcommand === '-v
 if (subcommand === 'help' || subcommand === '--help' || subcommand === '-h') {
   console.log(msg('helpText'))
   process.exit(0)
-}
-// update 的参数判定先于自举、dsh 预检与 cliUpdate：求助与非法参数都不能
-// 触发安装变更或开始升级（issue #2201）。
-if (subcommand === 'update') {
-  const updateArgs = process.argv.slice(3)
-  if (updateArgs.some(arg => arg === 'help' || arg === '--help' || arg === '-h')) {
-    console.log(msg('updateHelpText'))
-    process.exit(0)
-  }
-  if (updateArgs.length > 0) {
-    console.error(msg('updateUnknownArg')(updateArgs[0]))
-    process.exit(2)
-  }
 }
 // Help/version stay readable. Unknown engines in migrated/profile manifests
 // are allowed; doctor exposes the uncertainty without breaking delegation.
@@ -1690,6 +1696,10 @@ const checkProfileAlignment = async installedVersion => {
     const pm = launcherPackageManager(ownDir)
     let issue = findLauncherSyncIssue(ownDir, ownPackage, profilePkgDir, installedPkg, { checkBin: false })
     if (issue === undefined) return
+    if (updateHint) {
+      console.error(msg('updateManaged')(updateHint))
+      return
+    }
     if (issue.side === 'launcher' && await repairLauncherBundlePatch()) {
       issue = findLauncherSyncIssue(ownDir, ownPackage, profilePkgDir, installedPkg, { checkBin: false })
       if (issue === undefined) return
@@ -1777,6 +1787,10 @@ if (subcommand === 'safe') {
 // 编译产物缺失或没有 cliUpdate 导出（半更新的旧版）给手工升级指引退出 1。
 // 判定先于工作区目标嗅探：cwd 里名为 update 的文件不再被当成路径。
 if (subcommand === 'update') {
+  if (updateHint) {
+    await new Promise(resolve => process.stderr.write(`${msg('updateManaged')(updateHint)}\n`, resolve))
+    process.exit(1)
+  }
   if (!profileReady()) bootstrapProfile()
   {
     const probe = spawnSync(...cmd('dsh', ['--version']), { stdio: 'pipe', ...shellOpt })

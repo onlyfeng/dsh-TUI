@@ -392,6 +392,10 @@ export function supportsWin32InputMode(
   // Nested VT hosts do not expose the outer ConPTY input-record contract.
   // 请核: Windows Neovim/Vim child environments and post-resume arrow/F-key input.
   if (environment.NVIM || environment.VIM_TERMINAL || environment.DSH_TUI_DISABLE_WIN32_INPUT_MODE === '1') return false
+  // Orca sends VT keys through ConPTY. Mode 9001 turns e.g. Left into
+  // separate Escape, "[" and "D" records, closing the picker on Escape.
+  // Keep its existing xterm.js extended-key path instead.
+  if (termProgram?.toLowerCase() === 'orca') return false
 
   const version = coerce(termProgramVersion)
   const isEmbeddedXtermJs =

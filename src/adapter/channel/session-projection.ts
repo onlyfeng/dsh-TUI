@@ -115,6 +115,7 @@ export const KNOWN_DSH_EVENT_TYPES = new Set<string>([
   'skills/change',
   'goal/change',
   'plan/mode',
+  'team/mode',
   'sandbox/mode',
   'permission/preset',
   'llm/retry',

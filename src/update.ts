@@ -13,6 +13,7 @@ import validRange from 'semver/ranges/valid.js'
 import { findPackageRoot } from './utils/packageRoot.js'
 import { shellQuote } from './utils/shellQuote.js'
 import { DATA_DIR } from './utils/paths.js'
+import { updateManagedBy } from './updateManagement.js'
 import { stripResumeArgs } from './sessionHistory.js'
 import { flushUsageStats } from './usageStats.js'
 import { HOST_ENTRY_DELEGATED_ENV, HOST_ENTRY_PATH_ENV, KERNEL_SWITCH_HANDOFF_ENV, RESUME_BACKEND_ENV, RESUME_RETRY_ENV, hostEntryDisabled, type KernelBackendId } from './kernelPrefs.js'
@@ -492,10 +493,13 @@ export function windowsExtractPlan(downloadPath: string, extractDir: string, tar
   }
 }
 
+// Git's MSYS tar on PATH can mistake a Windows drive letter for a remote host.
+const windowsTar = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+
 /** Probe for the Windows 10+ built-in bsdtar (missing on older LTSC images). */
 function windowsTarAvailable(): boolean {
   try {
-    execFileSync('tar', ['--version'], { stdio: 'ignore' })
+    execFileSync(windowsTar, ['--version'], { stdio: 'ignore' })
     return true
   } catch {
     return false
@@ -763,7 +767,7 @@ export async function downloadAndReplaceStandaloneBinary(
         // single-quoted literals — the paths derive from user environment
         // variables, so a raw `'` must never reach the command text.
         const plan = windowsExtractPlan(downloadPath, extractDir, windowsTarAvailable())
-        execFileSync(plan.tool, plan.args)
+        execFileSync(plan.tool === 'tar' ? windowsTar : plan.tool, plan.args)
       } else {
         execFileSync('unzip', ['-o', downloadPath, '-d', extractDir])
       }
@@ -895,6 +899,8 @@ const TUI_UPDATE_CHECK_COALESCE_MS = 30_000
  * or blocks the interactive TUI.
  */
 export function checkForTuiUpdate(): Promise<TuiUpdateInfo | undefined> {
+  // Never reuse an unmanaged probe from the coalescing cache.
+  if (updateManagedBy()) return Promise.resolve(undefined)
   const key = isStandaloneRuntime() ? 'standalone' : resolveRegistryBase()
   const now = Date.now()
   if (
@@ -4365,6 +4371,11 @@ export async function updateTuiAndRestart(
  * @returns Process exit code: 0 on success or already-latest, 1 otherwise.
  */
 export async function cliUpdate(profile: string): Promise<number> {
+  const managed = updateManagedBy()
+  if (managed) {
+    process.stderr.write(`${managed}\n`)
+    return 1
+  }
   const plan = await resolveUpdatePlan()
   const state = updatePlanState(plan)
   if (state === 'blocked') {

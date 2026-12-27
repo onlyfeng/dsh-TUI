@@ -129,7 +129,8 @@ function reportedIds(report: string): string[] {
 async function activate(composition: MountedComposition, id: string): Promise<string> {
   const entry = writePackage(id)
   const previousReports = readFileSync(composition.report, 'utf8').split('\n').filter(Boolean).length
-  await composition.root.loader.create({ id, name: entry, config: { report: composition.report } })
+  // Node on Windows rejects a raw `C:\…` specifier (`protocol 'c:'`).
+  await composition.root.loader.create({ id, name: pathToFileURL(entry).href, config: { report: composition.report } })
   await composition.root.loader.await()
   check('activation report arrived: ' + id, await settled(() => readFileSync(composition.report, 'utf8').split('\n').filter(Boolean).length > previousReports))
   return readFileSync(composition.report, 'utf8')
@@ -187,7 +188,7 @@ export default Group
 `)
 const nestedReport = join(dir, 'nested-report.jsonl')
 writeFileSync(nestedReport, '')
-await nested.root.loader.create({ id: 'include', name: groupFile, group: true, config: [] })
+await nested.root.loader.create({ id: 'include', name: pathToFileURL(groupFile).href, group: true, config: [] })
 await nested.root.loader.await()
 // The child's own id contains the separator, so it cannot resolve.
 await nested.root.loader.create({
@@ -240,7 +241,7 @@ for (const reverse of [false, true]) {
     writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: `verify-${kind}`, type: 'module' }))
     writeFileSync(join(folder, 'main.js'), ENTRY_SOURCE.replace("id: 'demo'", "id: 'search'"))
     if (kind === 'component') writeFileSync(join(folder, 'dsh-plugin.json'), manifestOf('verify-collision'))
-    return { id: kind === 'component' ? 'different-entry' : 'verify-collision', name: join(folder, 'main.js') }
+    return { id: kind === 'component' ? 'different-entry' : 'verify-collision', name: pathToFileURL(join(folder, 'main.js')).href }
   })
   try {
     const ids: string[] = []
@@ -297,7 +298,7 @@ ${ENTRY_SOURCE.replace('const panels =', "bindComponentIdentity(ctx, manifest, {
     const resolved = (registry: readonly string[]) =>
       prefs.resolveSidePanelIds(prefs.getSidePanelPanels(), registry)
     prefs.applySidePanelPanels('todo,component:act1:demo,jobs')
-    await composition.root.loader.create({ id: 'act1', name: legacyEntry, config: { report: composition.report } })
+    await composition.root.loader.create({ id: 'act1', name: pathToFileURL(legacyEntry).href, config: { report: composition.report } })
     await composition.root.loader.await()
     check('legacy Component activated', await settled(() => reportedIds(composition.report).length > 0))
     check('registration leaves the saved encoding untouched',
@@ -315,7 +316,7 @@ ${ENTRY_SOURCE.replace('const panels =', "bindComponentIdentity(ctx, manifest, {
     check('unload leaves the saved encoding unclaimed but kept',
       prefs.getSidePanelPanels() === 'todo,component:act1:demo' && !resolved([]).includes('act1:demo'))
     prefs.applySidePanelPanels('todo,component:act1:demo,jobs')
-    await composition.root.loader.create({ id: 'act1-reloaded', name: legacyEntry, config: { report: composition.report } })
+    await composition.root.loader.create({ id: 'act1-reloaded', name: pathToFileURL(legacyEntry).href, config: { report: composition.report } })
     await composition.root.loader.await()
     check('re-registration resolves the saved encoding once',
       await settled(() => resolved(['act1:demo']).filter(id => id === 'act1:demo').length === 1))

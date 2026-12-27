@@ -258,7 +258,7 @@ function rowText(term: InstanceType<typeof XTerm>, y: number): string {
     'B: covering an image must not delete, retransmit, or replace its placement',
   )
   assert.ok(
-    cellsHaveBackground(term, 0, 0, 4, 2),
+    await settled(() => cellsHaveBackground(term, 0, 0, 4, 2)),
     'B: every overlay cell intersecting the image must carry the cover background',
   )
 
@@ -281,7 +281,7 @@ function rowText(term: InstanceType<typeof XTerm>, y: number): string {
     'C: moving off the image must not churn graphics',
   )
   assert.ok(
-    cellsBackgroundDefault(term, 0, 0, 4, 2),
+    await settled(() => cellsBackgroundDefault(term, 0, 0, 4, 2)),
     'C: cells over the image must return to default once the overlay moves off',
   )
 
@@ -298,7 +298,7 @@ function rowText(term: InstanceType<typeof XTerm>, y: number): string {
     'D: closing the overlay must not churn graphics',
   )
   assert.ok(
-    cellsBackgroundDefault(term, 0, 0, 4, 2) && !rowText(term, 0).includes('menu'),
+    await settled(() => cellsBackgroundDefault(term, 0, 0, 4, 2) && !rowText(term, 0).includes('menu')),
     'D: closing the overlay must clear the cover background and the menu text',
   )
   stdout.isTTY = false

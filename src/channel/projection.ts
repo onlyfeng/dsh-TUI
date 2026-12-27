@@ -111,10 +111,12 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
   const sealedReasoning: ChatRow[] = []
   /** Wall-clock start of the current reasoning row (durationMs on settle). */
   let reasoningStart = 0
+  /** A user row can be a steer or a teammate message in the open turn.
+   *  Some backends only tag the turn boundaries, not the user events. */
+  let openTurn: number | undefined
   /** Decode-throughput fold for the current turn. One step is one model call
    *  plus its tools; summing only first-token → message spans excludes tool
    *  execution and per-request TTFT from generation speed. */
-  let tpsTurn: number | undefined
   let tpsBeforeTurn: number | undefined
   let tpsTurnDecodeMs = 0
   let tpsTurnDecodeTokens = 0
@@ -530,6 +532,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
             row = ensureStreaming(seq)
             assistantRowsByStep.set(key, row)
           }
+          row.turn = turn
           streaming = row
           activeStreamStep = { turn, step, row }
         }
@@ -694,6 +697,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
       if (msgKey !== undefined) assistantRowsByStep.delete(msgKey)
     } else if (row !== undefined) {
       if (msgKey !== undefined) assistantRowsByStep.set(msgKey, row)
+      row.turn ??= msgTurn ?? openTurn
       row.seq ??= event.seq
       indexAssistantRow(row)
       if (anchor !== undefined) row.anchor ??= anchor
@@ -732,7 +736,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
     // Only reliable spans enter the rate ledger, including late-usage
     // reconciliation. Billing above still includes every delivered token.
     if (
-      tpsTurn === event.turn &&
+      openTurn === event.turn &&
       tpsMessageStep !== undefined &&
       tpsMessageStep.turn === event.turn &&
       tpsMessageStep.step === event.step &&
@@ -866,11 +870,12 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
       }
       return
     }
+    const turn = event.turn ?? openTurn
     // A team member's message to this session: its own bubble, labelled with
     // the sender, never the human's last prompt.
     if (event.source === 'team-message') {
       if (event.text === '') return
-      appendRow({ id: deps.rowIds.value, kind: 'user', label: 'team-message', text: event.text, ...(event.sender === undefined ? {} : { sender: event.sender }), seq: event.seq })
+      appendRow({ id: deps.rowIds.value, kind: 'user', turn, label: 'team-message', text: event.text, ...(event.sender === undefined ? {} : { sender: event.sender }), seq: event.seq })
       state.contextSegments.prompt += estimateTokens(textOfBlocks(event.blocks))
       deps.rowIds.value += 1
       return
@@ -892,6 +897,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
       appendRow({
         id: deps.rowIds.value,
         kind: 'user',
+        turn,
         text,
         ...(images.length === 0 ? {} : { images }),
         ...(selectionAttached === undefined ? {} : { selectionAttached }),
@@ -1085,7 +1091,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
     settleStreaming()
     state.working = false
     state.activeToolCount = 0
-    if (tpsTurn !== undefined && tpsTurn === event.turn) {
+    if (openTurn !== undefined && openTurn === event.turn) {
       let sample: { tps: number; at: number } | undefined
       if (tpsTurnSampled && tpsTurnDecodeMs > 0) {
         const turnTps = tpsTurnDecodeTokens / (tpsTurnDecodeMs / 1000)
@@ -1102,7 +1108,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
       // (Codex may deliver the final metering after turn/completed) still
       // corrects the tps readout and the just-pushed sample through it.
       tpsClosedTurn = tpsTurnSteps.length > 0 ? { turn: event.turn, decodeMs: tpsTurnDecodeMs, steps: tpsTurnSteps, endAt: event.time, sample } : undefined
-      tpsTurn = undefined
+      openTurn = undefined
       tpsStep = undefined
       tpsTurnSteps = []
       tpsTurnDecodeMs = 0
@@ -1232,7 +1238,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
         return
       case 'step.start':
         openStep = { turn: event.turn, step: event.step }
-        if (tpsTurn === event.turn) {
+        if (openTurn === event.turn) {
           tpsStep = {
             turn: event.turn,
             step: event.step,
@@ -1324,7 +1330,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
           target.estimated = false
           return steps.reduce((sum, step) => sum + step.tokens, 0)
         }
-        if (real !== undefined && tpsTurn === event.turn) {
+        if (real !== undefined && openTurn === event.turn) {
           const total = swap(tpsTurnSteps, tpsTurnDecodeMs)
           if (total !== undefined) {
             tpsTurnDecodeTokens = total
@@ -1399,7 +1405,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
         // Keep the prior turn visible until this turn produces a measurable
         // decode span, while starting a fresh weighted step fold.
         tpsBeforeTurn = state.tps
-        tpsTurn = event.turn
+        openTurn = event.turn
         tpsTurnDecodeMs = 0
         tpsTurnDecodeTokens = 0
         tpsTurnSampled = false
@@ -1700,7 +1706,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
     assistantRowsBySeq.clear()
     lastTextDelta.clear()
     lastNotedTurnModel = undefined
-    tpsTurn = undefined
+    openTurn = undefined
     tpsStep = undefined
     tpsTurnSteps = []
     tpsClosedTurn = undefined

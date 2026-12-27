@@ -292,12 +292,23 @@ check('resolveCopyReply: multi-step running turn refuses /copy 1 during tools, w
   assert.deepEqual(resolveCopyReply(state.rows, 1, () => state.rows, { working: state.working }), { kind: 'streaming' })
   assert.deepEqual(resolveCopyReply(state.rows, 2, () => state.rows, { working: state.working }), { kind: 'ready', text: 'first answer' })
 
+  // DSH may omit turn numbers on both teammate messages and human steers.
+  // Neither one makes the preceding tool narration a completed reply.
+  for (const source of ['team-message', 'user'] as const) {
+    projector.apply([{
+      type: 'user.message', seq: source === 'user' ? 15 : 14, time: 14, id: source, anchor: source,
+      source, text: 'follow up', blocks: [{ type: 'text', text: 'follow up' }],
+    }], { replay: false })
+    assert.deepEqual(resolveCopyReply(state.rows, 1, () => state.rows, { working: state.working }), { kind: 'streaming' })
+    assert.deepEqual(resolveCopyReply(state.rows, 2, () => state.rows, { working: state.working }), { kind: 'ready', text: 'first answer' })
+  }
+
   // Step 2 begins streaming with a leading newline only (`text.trim() === ''`).
   projector.apply([
-    { type: 'tool.result', seq: 14, time: 14, callId: 'c1', name: 'read_file', text: 'ok', isError: false },
-    { type: 'step.start', seq: 15, time: 15, turn: 2, step: 2 },
-    { type: 'assistant.attempt.start', seq: 16, time: 16, attemptId: 'a2', turn: 2, step: 2 },
-    { type: 'assistant.delta', seq: undefined, time: 17, attemptId: 'a2', delta: { kind: 'text', text: '\n' } },
+    { type: 'tool.result', seq: 16, time: 16, callId: 'c1', name: 'read_file', text: 'ok', isError: false },
+    { type: 'step.start', seq: 17, time: 17, turn: 2, step: 2 },
+    { type: 'assistant.attempt.start', seq: 18, time: 18, attemptId: 'a2', turn: 2, step: 2 },
+    { type: 'assistant.delta', seq: undefined, time: 19, attemptId: 'a2', delta: { kind: 'text', text: '\n' } },
   ], { replay: false })
   // Even without `working`, an active whitespace-only streaming row must refuse.
   assert.deepEqual(resolveCopyReply(state.rows, 1, () => state.rows), { kind: 'streaming' })
@@ -306,12 +317,20 @@ check('resolveCopyReply: multi-step running turn refuses /copy 1 during tools, w
 
   // Turn 2 finishes with a `⏵`-prefixed final answer.
   projector.apply([
-    { type: 'assistant.message', seq: 18, time: 18, turn: 2, step: 2, anchor: '18', canonical: true, blocks: [{ type: 'text', text: '⏵ Done\n\nfinal answer' }] },
-    { type: 'turn.end', seq: 19, time: 19, turn: 2, reason: { kind: 'completed' } },
+    { type: 'assistant.message', seq: 20, time: 20, turn: 2, step: 2, anchor: '20', canonical: true, blocks: [{ type: 'text', text: '⏵ Done\n\nfinal answer' }] },
+    { type: 'turn.end', seq: 21, time: 21, turn: 2, reason: { kind: 'completed' } },
   ], { replay: false })
   assert.equal(state.working, false)
   assert.deepEqual(resolveCopyReply(state.rows, 1, () => state.rows, { working: state.working }), { kind: 'ready', text: 'final answer' })
   assert.deepEqual(resolveCopyReply(state.rows, 2, () => state.rows, { working: state.working }), { kind: 'ready', text: 'first answer' })
+
+  // No usage summary for the second turn and no human prompt for the next.
+  projector.apply([
+    { type: 'turn.start', seq: 22, time: 22, turn: 3, origin: 'system' },
+    { type: 'assistant.message', seq: 23, time: 23, turn: 3, step: 1, anchor: '23', canonical: true, blocks: [{ type: 'text', text: 'third answer' }] },
+    { type: 'turn.end', seq: 24, time: 24, turn: 3, reason: { kind: 'completed' } },
+  ], { replay: false })
+  assert.deepEqual(assistantReplies(state.rows).map(reply => reply.text), ['first answer', 'final answer', 'third answer'])
 })
 
 check('resolveCopyReply: folded reply restores in one call through real detached frozen ChannelUi snapshots and strips ⏵', () => {

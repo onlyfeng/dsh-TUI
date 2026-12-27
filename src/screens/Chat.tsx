@@ -28,6 +28,9 @@ import type { LlmModelInfo, LlmProviderInfo } from '../adapter/ports/channel-vie
 import type { CustomAcpManagerHost } from '../adapter/ports/acp-backends.js'
 import { cleanBlockLines, cleanCommandReport, cleanRenderText, cleanScalarText } from '../dsh-adapter/sanitize.js'
 import { readModelRecents, recordModelUse, type ModelRecentsRef } from '../modelRecents.js'
+import { modelNameFor } from '../modelGroups.js'
+import { updateManagedBy } from '../updateManagement.js'
+import { MAX_ROWS } from '../channel/transcript.js'
 import { isAcpKernelEntry, normalizeAcpBackendTarget, resolveBackendCommandLine, slashTokenAtCaret, WORKING_GATE_NOTICES } from '../commands.js'
 import { presetRemovedMessage, takePresetFallbackNotices } from '../preset-migration.js'
 import type { ChannelUi as Channel } from '../adapter/channel/ui-policy.js'
@@ -993,11 +996,11 @@ export function Chat({
   /** Switch + record: every successful switch feeds the /model recents group
    *  (picker Enter/click, `/model provider/id`, the wizard's live switch,
    *  and /reload's applied model all ride this one path). */
-  const switchModelRecorded = (provider: string, id: string, name?: string): Promise<boolean> => {
-    if (name !== undefined) channel.notify(t('model-switching', { name }))
+  const switchModelRecorded = (provider: string, id: string, model?: LlmModelInfo): Promise<boolean> => {
+    if (model) channel.notify(t('model-switching', { name: modelNameFor(model, getLang()) }))
     return channel.switchModel(provider, id).then((ok) => {
       if (!ok) return ok
-      if (name !== undefined) channel.notify(t('model-switched', { name }))
+      if (model) channel.notify(t('model-switched', { name: modelNameFor(model, getLang()) }))
       if (modelProviderTabs) setModelRecents(recordModelUse({ provider, id }, undefined, recentsBackend))
       return ok
     })
@@ -1077,7 +1080,7 @@ export function Chat({
     onCancel: () => dispatchOverlay({ type: 'close-if', kind: 'model' }),
     onPick: (model, effort) => {
       dispatchOverlay({ type: 'close-if', kind: 'model' })
-      void switchModelRecorded(model.provider, model.id, model.name).then(ok => {
+      void switchModelRecorded(model.provider, model.id, model).then(ok => {
         // Validate/apply on the adopted route; a refused switch leaves both
         // the live effort and its persisted preference untouched.
         if (ok && effort !== undefined) return channel.setEffort(effort)
@@ -3798,7 +3801,7 @@ export function Chat({
               channel.notify(t('model-unknown', { spec }), { color: 'error', timeoutMs: 8000 })
               return
             }
-            void switchModelRecorded(provider, id, model.name)
+            void switchModelRecorded(provider, id, model)
           })
           return true
         }
@@ -4640,9 +4643,16 @@ export function Chat({
         channel.pushLocal('/mcp', channel.mcpStatus())
         return true
       }
-      case 'update':
+      case 'update': {
         setHelpOpen(false)
-        if (onUpdate === undefined) {
+        const managed = updateManagedBy()
+        if (managed) {
+          const report = t('update-managed', { by: managed })
+          const lines = report.split(/\r\n|[\r\n]/u)
+          // Reserve a row for the command and one for the continuation hint.
+          if (lines.length >= MAX_ROWS) lines.splice(MAX_ROWS - 2, lines.length, t('update-managed-more'))
+          channel.pushLocal('/update', lines, { lineLimit: report.length, preserveWhitespace: true })
+        } else if (onUpdate === undefined) {
           channel.notify(t('update-unavailable'), { color: 'warning' })
         } else if (channel.working) {
           channel.notify(t(WORKING_GATE_NOTICES.update), { color: 'warning' })
@@ -4651,6 +4661,7 @@ export function Chat({
           onUpdate()
         }
         return true
+      }
       case 'reload': {
         // pi-style soft reload: re-read the persisted preference files
         // (~/.dsh-tui/{theme,lang,agent-preset,model,working-activity}.json)

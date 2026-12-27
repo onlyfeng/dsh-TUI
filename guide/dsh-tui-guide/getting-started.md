@@ -218,6 +218,10 @@ dsh 意外结束时，安全模式提供只读的环境诊断、profile 插件�
 
 ## 更新到最新版本
 
+外部托管的安装会用 `DSH_TUI_UPDATE_MANAGED_BY` 指定更新方式。`/update` 显示维护方的说明；如果说明太长，可在终端运行 `dsh-tui update` 查看全文。该命令返回退出码 1，不修改安装。
+
+未托管的便携版请在界面内使用 `/update`。直接运行 `dsh-tui update` 会显示指引并返回退出码 2，不会把命令当成对话输入。`dsh-tui update --help` 只显示帮助，不初始化运行环境。下面的三层对齐适用于未托管的 npm 安装。
+
 项目迭代很快。一次 `/update`（或 `dsh-tui update`）会把**同一套互相兼容的版本**
 对齐到三层并校验；TUI 内的 `/update` 校验后自动重启并恢复会话，`dsh-tui update`
 只对齐、不进入 TUI、不重启：

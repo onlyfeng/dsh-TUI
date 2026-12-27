@@ -12,6 +12,7 @@
     {
       "id": 0,
       "kind": "user",
+      "turn": 1,
       "text": "Summarize the fixture readme.",
       "seq": 1
     },
@@ -28,6 +29,7 @@
       "streaming": false,
       "fresh": false,
       "seq": 6,
+      "turn": 1,
       "time": 1767576601020
     },
     {
@@ -49,6 +51,7 @@
     {
       "id": 4,
       "kind": "user",
+      "turn": 2,
       "text": "List the fixture directory, then read one file.",
       "seq": 12
     },
@@ -83,6 +86,7 @@
       "streaming": false,
       "fresh": false,
       "seq": 21,
+      "turn": 2,
       "time": 1767576661470
     },
     {
@@ -104,6 +108,7 @@
     {
       "id": 9,
       "kind": "user",
+      "turn": 3,
       "text": "Write a long essay about fixtures.",
       "seq": 26
     },
@@ -120,6 +125,7 @@
       "streaming": false,
       "fresh": false,
       "seq": 29,
+      "turn": 3,
       "time": 1767618000100
     },
     {
@@ -146,6 +152,7 @@
     {
       "id": 14,
       "kind": "user",
+      "turn": 4,
       "text": "Try again.",
       "seq": 33
     },
@@ -157,6 +164,7 @@
     {
       "id": 16,
       "kind": "user",
+      "turn": 5,
       "text": "Explain the frame protocol.",
       "seq": 39
     },
@@ -173,7 +181,8 @@
       "kind": "assistant",
       "text": "Each frame has a revision.",
       "streaming": false,
-      "fresh": true
+      "fresh": true,
+      "turn": 5
     }
   ],
   "tokens": {
@@ -272,6 +281,7 @@
     {
       "id": 0,
       "kind": "user",
+      "turn": 1,
       "text": "Summarize the fixture readme.",
       "seq": 1
     },
@@ -288,6 +298,7 @@
       "streaming": false,
       "fresh": true,
       "seq": 6,
+      "turn": 1,
       "time": 1767576601020
     },
     {
@@ -309,6 +320,7 @@
     {
       "id": 4,
       "kind": "user",
+      "turn": 2,
       "text": "List the fixture directory, then read one file.",
       "seq": 12
     },
@@ -343,6 +355,7 @@
       "streaming": false,
       "fresh": true,
       "seq": 21,
+      "turn": 2,
       "time": 1767576661470
     },
     {
@@ -364,6 +377,7 @@
     {
       "id": 9,
       "kind": "user",
+      "turn": 3,
       "text": "Write a long essay about fixtures.",
       "seq": 26
     },
@@ -380,6 +394,7 @@
       "streaming": false,
       "fresh": true,
       "seq": 29,
+      "turn": 3,
       "time": 1767618000100
     },
     {
@@ -406,6 +421,7 @@
     {
       "id": 14,
       "kind": "user",
+      "turn": 4,
       "text": "Try again.",
       "seq": 33
     },
@@ -417,6 +433,7 @@
     {
       "id": 16,
       "kind": "user",
+      "turn": 5,
       "text": "Explain the frame protocol.",
       "seq": 39
     },
@@ -433,7 +450,8 @@
       "kind": "assistant",
       "text": "Each frame has a revision.",
       "streaming": false,
-      "fresh": true
+      "fresh": true,
+      "turn": 5
     }
   ],
   "liveState": {

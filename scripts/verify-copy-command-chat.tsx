@@ -30,17 +30,19 @@ const [
   React,
   { render },
   { Chat },
+  { PageMargin },
   { CHANNEL_UI_LIFETIME_ENDED },
   { QuestionStore },
   { ApprovalStore },
   { setLang, t },
   { Terminal },
-  { settle, settled, viewportLines, writeParsed },
+  { settle, settled, sleep, viewportLines, writeParsed },
 ] = await Promise.all([
   import('node:stream'),
   import('react'),
   import('../src/ui.js'),
   import('../src/screens/Chat.js'),
+  import('../src/components/PageMargin.js'),
   import('../src/adapter/channel/ui.js'),
   import('../src/dsh-adapter/questions.js'),
   import('../src/dsh-adapter/approvals.js'),
@@ -61,6 +63,7 @@ class FakeStdout extends Writable {
   frames: string[] = []
   _write(chunk: unknown, _encoding: BufferEncoding, callback: () => void) {
     this.frames.push(String(chunk))
+    term.write(String(chunk))
     callback()
   }
 }
@@ -169,17 +172,18 @@ const unhandled: unknown[] = []
 const onUnhandled = (reason: unknown): void => { unhandled.push(reason) }
 process.on('unhandledRejection', onUnhandled)
 
+const term = new Terminal({ cols: 100, rows: 28, scrollback: 0, allowProposedApi: true })
 const stdout = new FakeStdout()
 const stdin = new FakeStdin()
 const questionStore = new QuestionStore()
 const approvalStore = new ApprovalStore()
+const screenTree = () => React.createElement(PageMargin, null,
+  React.createElement(Chat, { channel, questionStore, approvalStore }))
 const app = await render(
-  React.createElement(Chat, { channel, questionStore, approvalStore }),
+  screenTree(),
   { stdout, stdin, stderr: new FakeStderr(), exitOnCtrlC: false, patchConsole: false },
 )
-rerender = () => {
-  app.rerender(React.createElement(Chat, { channel, questionStore, approvalStore }))
-}
+rerender = () => app.rerender(screenTree())
 
 // Wait for Chat and PromptInput to commit the initial frame before typing.
 await settle(() => {
@@ -216,8 +220,7 @@ check('the success toast reports the copied character count', () => {
   }
 })
 
-const term = new Terminal({ cols: 100, rows: 28, scrollback: 0, allowProposedApi: true })
-await writeParsed(term, rawAfterFirst)
+await settle(() => viewportLines(term, 28).some(line => line.includes(t('copied-chars', { n: REPLY.length }))))
 const screen = viewportLines(term, 28).join('\n')
 
 check('the rendered screen shows the toast and keeps the reply in transcript', () => {
@@ -249,20 +252,22 @@ check('/copy 2 restores a folded reply across frozen snapshots in one call and s
 })
 
 // --- 3. Bad argument toast hints the `/copy N` form ---
-stdin.write('/copy nope\r')
-const hitUsage = await settled(
-  () => channel.notifications.at(-1)?.text === t('copy-usage'),
-  { timeoutMs: 4000 },
-)
-
-check('invalid /copy argument toast hints the /copy N usage', () => {
-  if (!hitUsage) throw new Error('usage toast not shown within 4s')
-  const text = channel.notifications.at(-1)?.text ?? ''
-  if (!text.includes('/copy [N]') || !text.includes('/copy 2')) {
-    throw new Error(`usage toast does not hint /copy N: ${JSON.stringify(text)}`)
-  }
-  if (submitCalls !== 0) throw new Error(`expected submitCalls === 0, got ${submitCalls}`)
-})
+term.resize(40, 28)
+stdout.columns = 40
+stdout.emit('resize')
+for (const [lang, count] of [['zh', '倒数第 N 条'], ['en', 'Nth latest']] as const) {
+  setLang(lang)
+  stdin.write('/copy nope')
+  const typed = await settled(() => viewportLines(term, 28).some(line => line.includes('/copy nope')))
+  await sleep(90) // 固定窗:墙钟 PromptInput coalesces Enter events within 80 ms.
+  stdin.write('\r')
+  const visible = await settled(() => channel.notifications.at(-1)?.text === t('copy-usage')
+    && viewportLines(term, 28).some(line => line.includes('/copy [N]') && line.includes(count) && line.includes('/copy 2')))
+  check(`40-column ${lang} usage shows syntax, counting direction and example`, () => {
+    if (!typed || !visible) throw new Error('copy command or usage toast clipped')
+    if (submitCalls !== 0) throw new Error(`expected submitCalls === 0, got ${submitCalls}`)
+  })
+}
 
 // --- 4. Late notify after ChannelUi lifetime ended must not reject unhandled ---
 notifyLifetimeEnded = true
@@ -278,6 +283,8 @@ check('late clipboard notify after ChannelUi disposal causes no unhandled reject
 
 process.off('unhandledRejection', onUnhandled)
 app.unmount()
+await writeParsed(term, '')
+term.dispose()
 
 if (failures > 0) {
   console.error(`\n${failures} check(s) failed`)

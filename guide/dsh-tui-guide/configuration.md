@@ -61,9 +61,11 @@ Profile 启动按顺序叠加：
 ```
 
 TUI 沿用 DSH 的工具、鉴权、取消和结果持久化，不额外发起模型请求；旧宿主或未加载
-API 插件的组合不显示这些新增设置。模型列表按宿主报告的模型 `badge` 文本追加展示
-标记（例如 `DeepSeek-V4.1-Flash` 当前显示 `1214`）；宿主未提供 `badge` 时不加后缀，
-路由 ID 不变。
+API 插件的组合不显示这些新增设置。
+
+`/model` 在模型名后显示宿主提供的单行 `badge` 标记。标记随界面语言切换，
+已打开的列表和缓存补全项无需重新请求路由。缺少当前语言的译文时回退到英文，
+没有可用文本时只显示原名。路由 ID 不变。
 
 ## 官方请求元数据与反馈上报
 
@@ -374,6 +376,7 @@ Profile 模式不再使用旧的 `DSH_TUI_COMPACT_RATIO`、`DSH_TUI_COMPACT_RETA
 | `DSH_TUI_HELD_INPUTS` | `/restart` 交给替身进程的排队消息文件（`~/.dsh-tui/held-inputs-<pid>-<random>.json`），替身启动时把其中的文字和图片作为暂存消息放回、启动时从 `process.env` 移除，放回为暂存消息后删除文件（就绪前退出则文件保留）；重启卡住或启动失败时会出现在打印的恢复命令里（Windows 上是 PowerShell 形式 `$env:DSH_TUI_HELD_INPUTS='…'; …`），超过 7 天没人恢复的文件会在之后某次启动时清理 |
 | `DSH_TUI_BACKEND` | 会话后端（内置 `dsh` / `claude` / `codex` / `acp-agy` / `acp-opencode` / `acp-gemini` / `acp-qwen` / `acp-pi`，或已装的插件后端），通常由 `dsh-tui --backend` 设置；未知或未注册的 ID 按 `dsh` 启动并告警（若同时带了 `--resume` 请求则报错退出，见上）；显式选择已注册 ACP 后端但缺少外部 CLI 时，启动报错 |
 | `DSH_TUI_HOST_ENTRY` | 设为 `0` 时两个内核都经 `dsh --profile` 启动（默认两个内核都从本包入口启动）。入口用不了已安装的 dsh（`PATH` 上的 `dsh` 不是 `@deepseek-ai/dsh`、启动脚本跟不进去、所需模块或导出缺失）时，DSH 启动自动回退到 `dsh --profile`，并在终端与界面里说明原因 |
+| `DSH_TUI_UPDATE_MANAGED_BY` | 外部部署工具提供的更新说明。非空时停用后台检查，`/update` 和 `dsh-tui update` 显示说明而不升级；启动器与 profile 中同版本的补丁不一致时保留两份文件。未设置或仅含空白时走内置流程 |
 | `DSH_TUI_UPDATE_LAUNCHER` | 设为 `0` 时 `/update`、`dsh-tui update` 与普通启动期自愈都跳过全局启动器对齐（钉住启动器、或排查对齐失败时用）；默认开启 |
 | `DSH_TUI_UPDATE_ENGINE` | 设为 `0` 时 `/update` 与 `dsh-tui update` 跳过全局 dsh 引擎的自动安装与升级（钉住引擎时用）；若新 TUI 的 peer 范围不支持当前引擎，升级仍会被拒绝：当前引擎**低于**范围且安装可自动执行时附引擎升级命令（安装不可自动执行时给修复指引），**高于**范围时只提示等声明支持该引擎的 dsh-tui 发布（不降级、不打印安装命令） |
 | `DSH_TUI_DSH_PM` | `npm` 或 `pnpm`，覆盖 dsh 全局安装形态的判定（异常前缀、诊断时用）；无法识别的布局仍不会被猜着写入。pnpm 布局还要求能证明所属安装组只含 `dsh`，否则只给 `pnpm list -g --depth 0` 检查指引，不用单包命令替换整组 |

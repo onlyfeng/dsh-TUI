@@ -31,6 +31,12 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+// Git's tar treats `C:` as a host. Windows CI uses the system bsdtar, which
+// accepts native paths and does not implement GNU `--force-local`.
+const tarBin = process.platform === 'win32'
+  ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+  : 'tar'
 import * as http from 'node:http'
 
 let failures = 0
@@ -98,10 +104,16 @@ let manifestStreamWritten = 0
 let manifestStreamClosed = false
 const MANIFEST_STREAM_CHUNK = 16 * 1024
 const MANIFEST_STREAM_CHUNKS = 128 // 总量 2MB，注入上限 64KB → 中断应发生在约 1/32 处
+const getStandaloneAssetName = updateModule.getStandaloneAssetName as (() => string) | undefined
+const ASSET_NAME = typeof getStandaloneAssetName === 'function'
+  ? getStandaloneAssetName()
+  : 'dsh-tui-standalone-linux-x64.tar.gz'
+const FOREIGN_SIDECAR = ASSET_NAME.endsWith('.zip')
+  ? 'dsh-tui-standalone-linux-x64.tar.gz.sha256'
+  : 'dsh-tui-standalone-win-x64.zip.sha256'
 const realAssetBytes = makeAssetArchive('legit-new-binary\n')
 const evilAssetBytes = makeAssetArchive('evil-tampered-binary\n')
 const realDigest = createHash('sha256').update(realAssetBytes).digest('hex')
-const ASSET_NAME = 'dsh-tui-standalone-linux-x64.tar.gz'
 
 const server = http.createServer(async (req, res) => {
   const url = req.url ?? ''
@@ -120,7 +132,7 @@ const server = http.createServer(async (req, res) => {
       // 外来旁注：另一平台资产（win zip）的 .sha256——它的 digest 登记
       // 的是 win 资产，拿来校验 linux 资产必然 mismatch（fail-closed 误拒
       // 无辜用户的更新）。
-      assets.push({ name: 'dsh-tui-standalone-win-x64.zip.sha256', browser_download_url: `http://127.0.0.1:${serverPort()}/dsh-tui-standalone-win-x64.zip.sha256` })
+      assets.push({ name: FOREIGN_SIDECAR, browser_download_url: `http://127.0.0.1:${serverPort()}/${FOREIGN_SIDECAR}` })
     }
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ tag_name: 'v9.9.9', assets }))
@@ -477,11 +489,13 @@ try { rmSync(scratch, { recursive: true, force: true }) } catch { /* best effort
 
 /** 用系统 tar 造一个内容为 given 文本的 dsh-tui 成员归档（与 release 包同构）。 */
 function makeAssetArchive(memberContent: string): Buffer {
-  const dir = join(scratch, 'asset-src')
+  const dir = join(scratch, 'asset-src-' + createHash('sha256').update(memberContent).digest('hex').slice(0, 8))
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'dsh-tui'), memberContent)
-  const archive = join(scratch, 'asset.tar.gz')
-  execFileSync('tar', ['-czf', archive, '-C', dir, 'dsh-tui'])
+  const member = ASSET_NAME.endsWith('.zip') ? 'dsh-tui.exe' : 'dsh-tui'
+  writeFileSync(join(dir, member), memberContent)
+  const archive = join(scratch, 'asset-' + member + (ASSET_NAME.endsWith('.zip') ? '.zip' : '.tar.gz'))
+  if (ASSET_NAME.endsWith('.zip')) execFileSync(tarBin, ['-a', '-cf', archive, '-C', dir, member])
+  else execFileSync(tarBin, ['-czf', archive, '-C', dir, member])
   return Buffer.from([...readFileSync(archive)])
 }
 

@@ -71,10 +71,12 @@ this override back to the per-route choice. Only a lower composition layer
 
 The TUI uses DSH's tools, authentication, cancellation and persisted results;
 it does not make an additional model request. Older hosts and compositions
-without the API plugin omit these new settings. The model list appends the
-host-reported `badge` text to a model's display name (currently `1214` for
-`DeepSeek-V4.1-Flash`); models without a host badge keep their plain name.
-Route IDs stay unchanged.
+without the API plugin omit these new settings.
+
+`/model` appends the host's single-line `badge` to the model name. An open picker
+and cached completions follow the UI language without refetching routes. If no
+translation is available, the label falls back to English and then to the plain
+model name. Route IDs stay unchanged.
 
 ## Official request metadata and feedback reporting
 
@@ -429,6 +431,7 @@ for the complete field reference.
 | `DSH_TUI_HELD_INPUTS` | The queued-message file a `/restart` hands its replacement (`~/.dsh-tui/held-inputs-<pid>-<random>.json`); the replacement removes the variable from `process.env` at boot and deletes the file once the texts and their images are back as held messages (a replacement that exits before that leaves it). It appears in the printed resume command when a restart stalls or fails to start (on Windows in the PowerShell form `$env:DSH_TUI_HELD_INPUTS='…'; …`); a file nobody resumed within 7 days is removed at a later launch |
 | `DSH_TUI_BACKEND` | Session backend (built-in `dsh` / `claude` / `codex` / `acp-agy` / `acp-opencode` / `acp-gemini` / `acp-qwen` / `acp-pi`, or an installed plugin backend), normally set by `dsh-tui --backend`; an unknown or unregistered id starts on `dsh` with a warning (with a resume request it refuses instead, see above); explicitly selecting a registered ACP backend with a missing external CLI raises a startup error |
 | `DSH_TUI_HOST_ENTRY` | Set to `0` to start both kernels through `dsh --profile` (by default both start from the package's own entry). When the entry cannot use the installed dsh (the `dsh` on `PATH` is not `@deepseek-ai/dsh`, its launcher script cannot be followed, or a module or export it needs is missing), a DSH launch falls back to `dsh --profile` by itself and says why in the terminal and on screen |
+| `DSH_TUI_UPDATE_MANAGED_BY` | Update instructions supplied by an external deployment tool. A nonblank value disables background checks, makes `/update` and `dsh-tui update` display the instructions instead of upgrading, and preserves differing patches in a same-version launcher and profile. Unset or blank uses the built-in updater. |
 | `DSH_TUI_UPDATE_LAUNCHER` | Set to `0` to skip global-launcher alignment in `/update`, `dsh-tui update` and the same-version repair on a normal launch (pinned launchers, or when diagnosing an alignment failure); enabled by default |
 | `DSH_TUI_UPDATE_ENGINE` | Set to `0` to skip the automatic global dsh engine install/upgrade in `/update` and `dsh-tui update` (pinned engines). A TUI upgrade whose peer range does not support the current engine is still refused: a below-range engine with a proven install gets the upgrade-first command (an unavailable install gets repair guidance instead), while an above-range engine waits for a dsh-tui release that declares it (no downgrade, no install command) |
 | `DSH_TUI_DSH_PM` | `npm` or `pnpm`, overriding how the global dsh install is classified (abnormal prefixes, diagnosis). A layout that is not recognized is still never written to by guesswork. A pnpm layout must also prove that its install group contains only `dsh`; otherwise it gets `pnpm list -g --depth 0` inspection guidance instead of a one-package command that would replace the whole group |

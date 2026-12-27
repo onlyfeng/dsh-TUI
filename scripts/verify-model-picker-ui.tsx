@@ -50,7 +50,7 @@ const MODELS = [
     provider: 'alpha', id: `a${index}`, name: `Alpha ${String(index).padStart(2, '0')}`,
     description: `Description ${index}`,
   })),
-  { provider: 'beta', id: 'b0', name: 'Beta 00' },
+  { provider: 'beta', id: 'b0', name: 'Beta 00', badge: { text: { zh: '预览', en: 'Preview' } } },
   { provider: 'beta', id: 'b1', name: 'Beta 01' },
   { provider: 'gamma', id: 'g0', name: 'Gamma 00' },
 ]
@@ -244,6 +244,14 @@ async function scenario(fullscreen: boolean, columns: number): Promise<void> {
     // marker inherits terminal styling and hides 500 ms after its last move.
     await check('the caret rests on the focused model row', () => cursorShown() && caretOnPointer(term, 'Alpha 00'))
     await check('the stationary model caret hides after its idle window', () => !cursorShown())
+    if (columns === 100) {
+      const { setLang } = await import('../src/i18n.js')
+      try {
+        setLang('en')
+        await check('open recents relabel the provider badge', () => hit('beta / Beta 00 Preview') !== undefined)
+      } finally { setLang('zh') }
+      await check('open recents restore the original badge', () => hit('beta / Beta 00 预览') !== undefined)
+    }
     stdin.write('\t')
     await check('Tab shows the caret again on the provider tab', () => cursorShown() && caretOnTab('Alpha') && inverse('Alpha'))
     stdin.write('\t')
@@ -357,7 +365,22 @@ async function scenario(fullscreen: boolean, columns: number): Promise<void> {
       assert.equal(channel.model, 'b1')
     } else {
       stdin.write('\x1b')
-      await check('inline closes cleanly', () => hit('最近使用') === undefined)
+      await check('inline closes cleanly', () => !focused('Beta 00') && hit('最近使用') === undefined)
+    }
+    if (!fullscreen && columns === 100) {
+      const { setLang, t } = await import('../src/i18n.js')
+      channel.listModels = async () => [{
+        provider: 'gamma', id: 'g0', name: 'Gamma 预览', localizedNames: { zh: 'Gamma 预览', en: 'Gamma Preview' },
+      }]
+      channel.switchModel = async () => { setLang('en'); return true }
+      try {
+        stdin.write('/model gamma/g0')
+        await check('qualified model command reaches the composer', () => hit('/model gamma/g0') !== undefined)
+        stdin.write('\r')
+        await check('success uses the language active when switching finishes', () =>
+          channel.notifications.some(note => note.text === t('model-switched', { name: 'Gamma Preview' })))
+        assert.ok(channel.notifications.some(note => note.text.includes('Gamma 预览')))
+      } finally { setLang('zh') }
     }
     console.log(`PASS /model ${label}`)
   } finally {

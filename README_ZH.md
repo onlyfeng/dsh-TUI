@@ -93,7 +93,12 @@ agy 已打开会话中的 `/login` 可列出声明的登录方法，并通过主
 | `dsh-tui update` · `doctor` · `safe` | 一键对齐版本 · 环境体检 · 只读诊断与救援 profile |
 | `dsh-tui migrate [agent]` | 只读导入 Claude Code / Codex / OMP / zcode / Grok Build 对话 |
 | `/model` `/kernel` `/resume` `/team` `/settings` | 模型与推理强度 · 切内核 · 统一会话管理 · Agent Teams · 设置 |
+| `/copy [N]` | 复制倒数第 N 轮的最后一条文本回复（默认 1）。最新回复仍在输出时，用 `/copy 2` 复制上一条 |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | 侧栏面板 · 展开详情 · 项目历史搜索 · 时间回溯 · 全部快捷键 |
+
+- 窄屏下，在 `/resume` 当前后端标签按 **←** 或点击 **工作区**，用 **↑↓** 选择，**Enter** 或 **→** 查看，**m** 打开菜单，**Esc** 返回并保留搜索。Windows 上的 Orca 使用 VT 方向键。
+- `/model` 的模型标记随界面语言切换，缺少译文时回退到英文，不改变路由。
+- 外部部署可设置 `DSH_TUI_UPDATE_MANAGED_BY`：停用后台检查，`/update` 和 `dsh-tui update` 只显示维护方的更新说明。未托管的便携版请用界面内的 `/update`。
 
 完整命令、Mermaid / LaTeX / Kitty 与 Sixel 图像渲染（无图形协议时对话缩略图自动回退为彩色半块字符）、通知与鼠标交互见 [交互与命令](docs/interaction.md) · [使用说明](docs/user-guide.md)。
 

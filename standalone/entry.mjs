@@ -34,10 +34,50 @@ if (typeof Intl !== 'undefined') {
   }
 }
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { x as extractTar } from 'tar'
+
+const cliCommand = process.argv[2]
+// The bundled launcher cannot load the profile or npm entry on read-only paths.
+function updateLanguage() {
+  const explicit = process.env.DSH_TUI_LANG
+  if (explicit === 'en' || explicit === 'zh') return explicit
+  try {
+    const home = homedir() || process.env.USERPROFILE || process.env.HOME || ''
+    const saved = JSON.parse(readFileSync(join(home, '.dsh-tui', 'lang.json'), 'utf8'))?.lang
+    if (saved === 'en' || saved === 'zh') return saved
+  } catch { /* No saved preference. */ }
+  const locale = (process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || '').split('.')[0]
+  return !locale || /^zh/i.test(locale) ? 'zh' : 'en'
+}
+
+// A bare update must never reach DSH as an initial prompt. Portable updates
+// run inside the TUI. Managed installations supply their own instructions.
+const updateHint = process.env.DSH_TUI_UPDATE_MANAGED_BY?.trim()
+if (cliCommand === 'update') {
+  const args = process.argv.slice(3)
+  if (args.length === 0 && updateHint) {
+    process.stderr.once('error', () => process.exit(1))
+    await new Promise(resolve => process.stderr.write(`${updateHint}\n`, resolve))
+    process.exit(1)
+  }
+  const separator = args.indexOf('--')
+  const options = separator < 0 ? args : args.slice(0, separator)
+  const help = options.some(arg => arg === 'help' || arg === '--help' || arg === '-h')
+  const zh = updateLanguage() === 'zh'
+  const guidance = zh ? '请在终端界面中输入 /update 查看更新选项。' : 'Run /update in the TUI for update options.'
+  const invalid = zh ? '参数无效。请运行 dsh-tui update --help' : 'Invalid argument. Run dsh-tui update --help'
+  const message = help
+    ? `${zh ? '用法：' : 'Usage: '}dsh-tui update {help|--help|-h}\n${guidance}`
+    : (args.length === 0 ? guidance : invalid)
+  const stream = help ? process.stdout : process.stderr
+  stream.once('error', () => process.exit(help ? 1 : 2))
+  const error = await new Promise(resolve => stream.write(message + '\n', resolve))
+  process.exit(help ? (error ? 1 : 0) : 2)
+}
 
 const require = createRequire(import.meta.url)
 const fs = require('node:fs')
@@ -46,7 +86,6 @@ const {
   existsSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
   readlinkSync,
   rmSync,
   symlinkSync,
@@ -157,7 +196,7 @@ function ensureProfile() {
 }
 
 // Clean up Windows .old backup file from a previous update
-if (process.platform === 'win32') {
+if (process.platform === 'win32' && !updateHint) {
   try {
     const oldBinary = `${process.execPath}.old`
     if (existsSync(oldBinary)) rmSync(oldBinary, { force: true })
@@ -168,7 +207,6 @@ if (process.platform === 'win32') {
 
 await ensureRuntimeReady()
 const cliEntry = join(tuiRoot, 'cli', 'entry.mjs')
-const cliCommand = process.argv.slice(2)[0]
 if (['cli', 'run', '-p', '--print', 'session', 'models', 'skills', 'mcp', 'auth', 'capabilities', 'dsh'].includes(cliCommand)) {
   // Bypass TUI profile initialization. The standalone cache supplies the same
   // independently shipped CLI; DSH owns its own headless profile and home.

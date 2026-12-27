@@ -170,7 +170,8 @@ export class KittyGraphicsManager {
       readonly placement: TerminalImagePlacement
       readonly image: ImageState
     }> = []
-    const output: string[] = this.retiredImageIds.splice(0).map(deleteKittyImage)
+    const cleanup = this.retiredImageIds.splice(0).map(deleteKittyImage)
+    const output: string[] = []
 
     for (const placement of placements) {
       if (desiredNodes.has(placement.node)) continue
@@ -185,6 +186,7 @@ export class KittyGraphicsManager {
       readonly image: ImageState
       readonly placementId: number
     }> = []
+    const survivingImages = new Set<ImageState>()
 
     for (const { placement, image } of desired) {
       let state = this.placements.get(placement.node)
@@ -202,15 +204,15 @@ export class KittyGraphicsManager {
           crop: '',
         }
         this.placements.set(placement.node, state)
-      }
-
-      if (state.image !== image) {
+      } else if (state.image !== image) {
         obsoletePlacements.push({
           image: state.image,
           placementId: state.placementId,
         })
         state.image = image
         state.placed = false
+      } else {
+        survivingImages.add(image)
       }
 
       if (!image.uploaded) {
@@ -259,21 +261,22 @@ export class KittyGraphicsManager {
       this.placements.delete(node)
     }
 
-    // Deleting an image's data also removes its placements, so an evicted
-    // image needs no separate placement delete.
-    const evicted = this.evictDormant(desiredImages)
-    for (const obsolete of obsoletePlacements) {
-      if (evicted.has(obsolete.image)) continue
-      output.push(
-        deleteKittyPlacement(
-          obsolete.image.imageId,
-          obsolete.placementId,
-        ),
-      )
+    // Some xterm.js hosts only honor physical placement deletion by image id.
+    // Clear all placements before re-placing a remounted image, unless a peer
+    // still owns one. Lowercase d=i keeps the uploaded raster available.
+    const clearedImages = this.evictDormant(desiredImages)
+    for (const image of clearedImages) cleanup.push(deleteKittyImage(image.imageId))
+    for (const { image, placementId } of obsoletePlacements) {
+      if (clearedImages.has(image)) continue
+      if (survivingImages.has(image)) {
+        cleanup.push(deleteKittyPlacement(image.imageId, placementId))
+      } else {
+        cleanup.push(deleteKittyPlacement(image.imageId))
+        clearedImages.add(image)
+      }
     }
-    for (const image of evicted) output.push(deleteKittyImage(image.imageId))
 
-    return output.join('')
+    return cleanup.join('') + output.join('')
   }
 
   /**
@@ -543,9 +546,10 @@ export function kittyPlacement(
 
 export function deleteKittyPlacement(
   imageId: number,
-  placementId: number,
+  placementId?: number,
 ): string {
-  return kittyCommand(`a=d,d=i,i=${imageId},p=${placementId},q=2`)
+  const placement = placementId === undefined ? '' : `,p=${placementId}`
+  return kittyCommand(`a=d,d=i,i=${imageId}${placement},q=2`)
 }
 
 export function deleteKittyImage(imageId: number): string {

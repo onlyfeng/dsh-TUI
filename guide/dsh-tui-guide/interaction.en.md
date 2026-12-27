@@ -367,6 +367,7 @@ While the model is working, three paths have different placement:
 The four commands and the `⌸` entry at the head of the prompt row all open the **same screen**:
 
 - The workspace rail (the durable registry) on the left.
+- When the rail is hidden on a narrow screen, press `←` or click Workspaces on the current backend tab. Select with `↑↓`, view sessions with `Enter` or `→`, or open the menu with `m`. `Esc` cancels the selection and keeps the original filter.
 - The sessions of the selected workspace on the right, every row carrying that session's live state.
 - Focus starts on the most recently used session in the current workspace, ready for `Enter`; with no history, it starts on the new-session card.
 

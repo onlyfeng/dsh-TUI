@@ -133,7 +133,7 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
   const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'error' } | undefined>(undefined)
   /** Live status and occupancy are re-read on their own clock, not the listing's. */
   const [pulse, setPulse] = useState(0)
-  const [query, setQuery] = useState('')
+  const [query, renderQuery] = useState('')
 
   /**
    * Cross-process occupancy, re-read on the SAME tick as the live state.
@@ -225,9 +225,11 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
 
   const groupedEntries = useMemo(() => {
     const groups = new Map<string, SessionSummary[]>()
+    // The rail combines separator, trailing slash and platform case aliases.
+    // Use its representative path for every row, including history-only rows.
+    const paths = new Map(railEntries.map(entry => [normalizeWorkspaceCwd(entry.path), entry.path]))
     for (const session of listedSessions) {
-      const path = railEntries.find(entry =>
-        entry.from === 'registry' && samePath(entry.path, session.cwd))?.path
+      const path = paths.get(normalizeWorkspaceCwd(session.cwd))
         ?? (session.cwd === '' ? UNREGISTERED_RAIL_ID : session.cwd)
       const bucket = groups.get(path)
       if (bucket === undefined) groups.set(path, [session])
@@ -312,7 +314,23 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
    * cursor. Exactly one at a time: two cursors mean "where does Enter go?" has
    * no answer, and ←/→ is how this screen answers it.
    */
-  const [activePane, setActivePane] = useState<'rail' | 'list'>('list')
+  const [activePane, renderPane] = useState<'rail' | 'list'>('list')
+  // A terminal can send Left, Down and Enter in a single input frame.
+  const paneRef = useRef(activePane)
+  // Before commit, the rendered row still belongs to the old workspace,
+  // filter or cursor. Never use it for a keyboard action in the same batch.
+  const listPending = useRef(false)
+  const movingTo = useRef<number | undefined>(undefined)
+  React.useLayoutEffect(() => {
+    listPending.current = false
+    movingTo.current = undefined
+  })
+  const previewId = useRef<string | undefined>(undefined)
+  const setActivePane = useCallback((pane: 'rail' | 'list'): void => {
+    paneRef.current = pane
+    if (pane === 'list') previewId.current = undefined
+    renderPane(pane)
+  }, [])
   const [pins, setPins] = useState<ReadonlySet<string>>(() => readSessionPins(pinsDir))
   /** A stored session being renamed / confirmed for deletion (non-DSH rows). */
   const [sessionRename, setSessionRename] = useState<{ id: string; draft: string } | undefined>(undefined)
@@ -328,6 +346,16 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
   menuRef.current = menu
   const queryRef = useRef(query)
   queryRef.current = query
+  const setQuery = useCallback((value: React.SetStateAction<string>): void => {
+    const next = typeof value === 'function' ? value(queryRef.current) : value
+    queryRef.current = next
+    renderQuery(next)
+  }, [])
+  const focusRailRow = useCallback((index: number): void => {
+    railRef.current = index
+    setRailFocus(index)
+    if (columns < RAIL_MIN_TOTAL_COLUMNS) previewId.current = railEntries[index]?.id
+  }, [columns, railEntries])
 
   const now = Date.now()
 
@@ -473,24 +501,20 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     const next = here ?? railEntries[0]!
     setSelectedPath(next.from === 'registry' ? next.path : undefined)
     setSelectedUnregisteredId(next.from === 'unregistered' ? next.id : undefined)
-    // The cursor travels with an automatic selection. It starts at 0, so
-    // leaving it there while the selection lands elsewhere paints two green
-    // rows — `❯` on the first record and the marker on the selected one — until
-    // some input moves it. The two are one position on this screen, and the
-    // very first frame has to render that way. A pick the user made by hand is
-    // left alone (it already moved the cursor itself).
-    setRailFocus(current => {
-      const index = railEntries.findIndex(entry => entry.id === next.id)
-      return index < 0 || current === index ? current : index
-    })
   }, [railEntries, selectedPath, selectedUnregisteredId, selectionManual, channel.cwd])
 
-  // The cursor indexes the entry list directly (there is no `+` row in front of
-  // it), so a shrinking ledger has to pull it back inside or the last row would
-  // highlight nothing.
-  React.useEffect(() => {
-    setRailFocus(current => Math.min(current, Math.max(0, railEntries.length - 1)))
-  }, [railEntries.length])
+  // Keep one cursor owner across asynchronous registry and catalog updates.
+  // A compact preview wins until confirmed, cancelled, removed or widened.
+  React.useLayoutEffect(() => {
+    const preview = columns < RAIL_MIN_TOTAL_COLUMNS ? previewId.current : undefined
+    const index = preview === undefined ? -1 : railEntries.findIndex(entry => entry.id === preview)
+    if (index >= 0) {
+      setRailFocus(index)
+      return
+    }
+    previewId.current = undefined
+    setRailFocus(Math.max(0, railEntries.findIndex(entry => entry.id === selected?.id)))
+  }, [railEntries, columns, selected?.id])
 
   /**
    * Sessions whose recorded cwd is the selected workspace, minus the search
@@ -548,8 +572,9 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
 
   /** Enter the workspace column. */
   const activateRail = useCallback((): void => {
+    if (columns < RAIL_MIN_TOTAL_COLUMNS) previewId.current = railEntries[railRef.current]?.id
     setActivePane('rail')
-  }, [])
+  }, [columns, railEntries, setActivePane])
 
   const railWidth = columns >= RAIL_MIN_TOTAL_COLUMNS
     ? Math.min(RAIL_WIDTH_MAX, Math.max(RAIL_WIDTH_MIN, Math.floor(columns * 0.3)))
@@ -635,17 +660,21 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
   }, [archiveSessions, channel, holderOf, liveStateOf, reload, report])
 
   const selectEntry = useCallback((entry: RailEntry): void => {
-    setActivePane('rail')
+    // Row clicks, keyboard confirmation and the Edit menu action all commit
+    // the compact picker. Only a wide rail stays visible for a live preview.
+    setActivePane(railVisible ? 'rail' : 'list')
     setSelectedPath(entry.from === 'registry' ? entry.path : undefined)
     setSelectedUnregisteredId(entry.from === 'unregistered' ? entry.id : undefined)
     setSelectionManual(true)
     if (selected === undefined || !samePath(selected.path, entry.path)) {
+      listPending.current = true
+      if (!railVisible) setQuery('')
       // One selection belongs to the current workspace, without a per-workspace
       // memory. A cold group's default follows incoming rows until list movement.
       initialFocusPending.current = true
       setFocusSessionIdState(mostRecentIn(entry.path))
     }
-  }, [selected, mostRecentIn])
+  }, [selected, mostRecentIn, railVisible])
 
   /**
    * Mount a session, refusing one another terminal holds.
@@ -762,24 +791,32 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     // row is a workspace and the cursor is an entry index over that list alone.
     const total = Math.max(1, railEntries.length)
     const next = (railRef.current + by + total) % total
-    railRef.current = next
-    setRailFocus(next)
+    focusRailRow(next)
+    // Only the wide rail has a visible session preview.
+    if (!railVisible) return
     const entry = railEntries[next]
     if (entry !== undefined) selectEntry(entry)
-  }, [railEntries, selectEntry])
+  }, [railVisible, railEntries, selectEntry, focusRailRow])
 
   const moveSession = useCallback((by: 1 | -1): void => {
+    if (listPending.current || queryRef.current !== query) return
     // +1: the cursor space includes the new-session card as row 0, and with an
     // EMPTY list the card is still a row the user can stand on. Clamping the
     // index at 0 instead would have made ↓/↑ do nothing at all there.
     const total = visibleSessions.length + 1
-    const next = Math.min(total - 1, Math.max(0, sessionIndex + by))
+    // Consecutive arrows still accumulate over a stable list. The transient
+    // index is discarded on commit and never selects an action target.
+    const next = Math.min(total - 1, Math.max(0, (movingTo.current ?? sessionIndex) + by))
+    movingTo.current = next
     // Landing on the card CLEARS the id: leaving the last session's id in place
     // made the derived index resolve back to that session's row, which is what
     // put `❯` on the first session while the user had selected the card.
     const landed = sessionAt(next)
     setFocusSessionId(landed?.id)
-  }, [visibleSessions, sessionAt, sessionIndex, setFocusSessionId])
+  }, [visibleSessions, sessionAt, sessionIndex, setFocusSessionId, query])
+
+  const rowPending = (): boolean => listPending.current || queryRef.current !== query ||
+    (movingTo.current !== undefined && movingTo.current !== sessionIndex)
 
   /** The session under the cursor, or undefined while the card (row 0) holds it. */
   const focusedSession = sessionAt(sessionIndex)
@@ -809,6 +846,9 @@ export function useSessionSupervisor(input: SessionSupervisorInput) {
     setRailFocus,
     setFocusSessionId,
     activePane,
+    paneRef,
+    rowPending,
+    focusRailRow,
     pins,
     menu,
     setMenu,

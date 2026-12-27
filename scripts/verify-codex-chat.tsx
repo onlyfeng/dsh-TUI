@@ -227,6 +227,10 @@ async function run(cols: number, fullscreen: boolean): Promise<void> {
     check(`${tag}: async answer echo is readable and has no protocol envelope`, await settled(() => channel.rows.some(row => row.kind === 'user' && row.text === '> Which approach?\n\nSmall')) && !screen().includes('send_user_message_question_reply'), view())
     stdin.write('\x1b')
     check(`${tag}: dismissing an async question leaves work running`, await settled(() => questions.getSnapshot() === null) && h.sent('turn/interrupt').length === 0 && channel.working, view())
+    // The question store clears before React commits the input handler.
+    // Wait for the composer to replace the async question in the viewport.
+    check(`${tag}: the prompt is back after dismissing the question`,
+      await settled(() => view().includes('⌸ ❯') && !view().includes('Esc cancel')), view())
     // While the turn runs, the menu dispatches a backend command through the
     // typed placement: it answers itself, never reaches turn/steer, and does
     // not start a new turn. The notice is the discriminator — `steerSend`

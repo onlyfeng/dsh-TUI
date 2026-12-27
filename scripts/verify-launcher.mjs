@@ -25,7 +25,7 @@
  * 运行：pnpm build && node scripts/verify-launcher.mjs
  */
 import { spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -546,6 +546,16 @@ check('shim: reinstall hint names the npm command', r.stderr.includes(`npm insta
       && warnedOnly.stderr.includes(`npm install -g --legacy-peer-deps ${PACKAGE}@${ownVersion}`)
       && readFileSync(join(npmLauncherPkg, 'cordis.patch.yml')).equals(stalePatch))
 
+  // An externally managed installation must leave both copies to its owner.
+  resetStubLog()
+  const managedHint = 'refresh using the deployment tool'
+  const managedPatch = runCopiedLauncher({ DSH_TUI_UPDATE_MANAGED_BY: managedHint })
+  check('managed startup reports patch drift without rewriting the launcher',
+    managedPatch.status === 0
+      && managedPatch.stderr.includes(managedHint)
+      && !managedPatch.stderr.includes('npm install')
+      && readFileSync(join(npmLauncherPkg, 'cordis.patch.yml')).equals(stalePatch))
+
   // 3. Drift on a proven npm global install self-heals cordis.patch.yml before spawning dsh.
   resetStubLog()
   const selfHealed = runCopiedLauncher()
@@ -661,6 +671,117 @@ check('host entry: DSH goes to the entry by default; an unusable dsh falls back 
 resetStubLog()
 r = runEntry([], { DSH_TUI_HOST_ENTRY: '0' })
 check('host entry: DSH_TUI_HOST_ENTRY=0 keeps DSH on dsh --profile too', launchCalls().length === 1 && !hostFallback(r))
+
+// A managed install must refuse even the first update, before bootstrapping a profile.
+{
+  const emptyHome = mkdtempSync(join(tmp, 'managed-home-'))
+  const hint = '部署说明 '.repeat(2048) + 'deploy through the fixture manager'
+  const binary = join(tmp, 'managed-binary')
+  // Keep the write pending past the current tick even on Windows' synchronous pipes.
+  const deferStderr = join(tmp, 'defer-stderr.cjs')
+  writeFileSync(deferStderr, `
+    const write = process.stderr.write.bind(process.stderr)
+    process.stderr.write = (...args) => {
+      setImmediate(() => write(...args))
+      return false
+    }
+  `)
+  writeFileSync(`${binary}.old`, 'deployment backup')
+  resetStubLog()
+  const managedEnv = { DSH_HOME: emptyHome, DSH_TUI_UPDATE_MANAGED_BY: hint, DSH_TUI_STANDALONE_BINARY: binary }
+  const result = runBin(['update'], { ...managedEnv, NODE_OPTIONS: `--require "${deferStderr.replaceAll('\\', '/')}"` })
+  check('managed update: exits 1 and prints the deployment hint', result.status === 1 && result.stderr.includes(hint))
+  check('managed update: leaves the empty home intact and never probes dsh', readdirSync(emptyHome).length === 0 && stubCalls().length === 0)
+  check('managed update: preserves the deployment backup', readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
+
+  // The portable entry uses process.execPath for its Windows backup. Point it at the fixture.
+  const runPortable = (args, extraEnv = {}) => spawnSync(process.execPath, [
+    '--require', deferStderr,
+    '--import', 'data:text/javascript,process.execPath=process.env.DSH_TUI_STANDALONE_BINARY',
+    join(root, 'standalone', 'entry.mjs'), ...args,
+  ], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      ...managedEnv,
+      HOME: tmp,
+      USERPROFILE: tmp,
+      DSH_TUI_STANDALONE_CACHE: join(emptyHome, 'cache'),
+      DSH_TUI_STANDALONE_HOME: join(emptyHome, 'profile'),
+      ...extraEnv,
+    },
+  })
+  const portable = runPortable(['update'])
+  check('portable managed update: exits 1 with the deployment hint', portable.status === 1 && portable.stderr.includes(hint))
+  check('portable managed update: preserves the cache, profile and backup',
+    readdirSync(emptyHome).length === 0 && existsSync(`${binary}.old`) && readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
+
+  const portableEnv = { DSH_TUI_UPDATE_MANAGED_BY: '', DSH_TUI_LANG: undefined, LC_ALL: 'en_US.UTF-8' }
+  writeFileSync(savedLangFile, JSON.stringify({ lang: 'zh' }))
+  const savedHelp = runPortable(['update', 'help'], portableEnv)
+  rmSync(savedLangFile)
+  const localeHelp = runPortable(['update', '-h'], portableEnv)
+  check('portable help follows the saved language, then the locale',
+    savedHelp.status === 0 && savedHelp.stdout.startsWith('用法：') && savedHelp.stdout.includes('/update')
+    && localeHelp.status === 0 && localeHelp.stdout.startsWith('Usage:') && localeHelp.stdout.includes('/update'))
+  const bare = runPortable(['update'], portableEnv)
+  check('portable update directs users to /update without starting a prompt',
+    bare.status === 2 && bare.stdout === '' && bare.stderr.includes('/update'))
+
+  // Neither launcher may prepare a profile or delete the backup on read-only paths.
+  for (const [name, launch] of [['npm', runBin], ['portable', runPortable]]) {
+    const env = { ...managedEnv, DSH_TUI_UPDATE_MANAGED_BY: '', DSH_TUI_LANG: 'en' }
+    const help = launch(['update', '--help'], env)
+    check(`${name}: update --help prints update-specific usage`,
+      help.status === 0 && help.stdout.startsWith('Usage:') && help.stderr === ''
+      && help.stdout.includes(name === 'npm' ? 'update [help|--help|-h]' : 'update {help|--help|-h}'))
+    const managed = { ...managedEnv, DSH_TUI_LANG: 'en' }
+    const mixed = launch(['update', '--bogus', '--help'], managed)
+    const rejected = launch(['update', '-kfixture'], managed)
+    check(`${name}: help and errors take precedence over managed update instructions`,
+      mixed.status === 0 && mixed.stdout === help.stdout && mixed.stderr === ''
+      && rejected.status === 2 && rejected.stdout === '' && rejected.stderr.includes('update --help')
+      && !rejected.stderr.includes(hint) && !rejected.stderr.includes('fixture'))
+    const zh = { ...env, DSH_TUI_LANG: 'zh' }
+    const zhInvalid = launch(['update', '-kfixture'], zh)
+    check(`${name}: Chinese update diagnostics do not quote attached values`,
+      launch(['update', '-h'], zh).stdout.startsWith('用法：')
+      && zhInvalid.status === 2 && /[\u4e00-\u9fff]/.test(zhInvalid.stderr) && !zhInvalid.stderr.includes('fixture'))
+    const attached = launch(['update', '-kfixture'], env)
+    check(`${name}: rejected short options never echo an attached value`,
+      attached.status === 2 && attached.stderr.includes('update --help') && !/fixture|[\u4e00-\u9fff]/.test(attached.stderr))
+    const invalid = launch(['update', '--bad\narg\x1b[31m'], env)
+    check(`${name}: invalid update flags return a single plain diagnostic`,
+      invalid.status === 2 && invalid.stdout === '' && invalid.stderr.includes('update --help')
+        && !/[\r\n\x1b]/.test(invalid.stderr.trim()))
+    const literal = launch(['update', '--', '--help'], env)
+    check(`${name}: literal --help after -- is not an option`, literal.status === 2)
+    check(`${name}: read-only update arguments preserve the cache, profile and backup`,
+      readdirSync(emptyHome).length === 0 && stubCalls().length === 0
+      && existsSync(`${binary}.old`) && readFileSync(`${binary}.old`, 'utf8') === 'deployment backup')
+  }
+
+  if (isWin) {
+    // Stop the portable entry at the cache step, immediately after its backup cleanup.
+    // Both normal startup and --version reach this step without needing a bundled archive.
+    const blockedCache = join(tmp, 'managed-cache-file')
+    writeFileSync(blockedCache, 'fixture')
+    for (const args of [[], ['--version']]) {
+      const command = args[0] ?? 'startup'
+      const npm = runBin(args, { ...managedEnv, DSH_HOME: home })
+      check(`managed ${command}: preserves the deployment backup`, npm.status === 0 && existsSync(`${binary}.old`))
+      const result = runPortable(args, { DSH_TUI_STANDALONE_CACHE: blockedCache })
+      check(`portable managed ${command}: reaches runtime preparation with the backup intact`,
+        result.status === 1 && result.stderr.includes(blockedCache) && existsSync(`${binary}.old`))
+    }
+    const unmanaged = { ...managedEnv, DSH_TUI_UPDATE_MANAGED_BY: '', DSH_TUI_STANDALONE_CACHE: blockedCache }
+    for (const [name, launch] of [['npm', runBin], ['portable', runPortable]]) {
+      writeFileSync(`${binary}.old`, 'deployment backup')
+      launch(['--version'], unmanaged)
+      check(`${name}: normal unmanaged startup removes the same backup`, !existsSync(`${binary}.old`))
+    }
+  }
+}
 
 // An update may still have pending I/O when it returns its exit code (#1115).
 const updateLib = join(home, PKG_DIR, 'lib', 'types')

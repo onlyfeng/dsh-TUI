@@ -9,6 +9,11 @@
 
 import type { LlmModelInfo, LlmProviderInfo } from './adapter/ports/channel-view.js'
 
+/** Resolve an already loaded model row in the language of the current frame. */
+export function modelNameFor(model: LlmModelInfo, lang: 'en' | 'zh'): string {
+  return model.localizedNames?.[lang] ?? model.name
+}
+
 /**
  * The pseudo provider key of the pinned "recently used" group. Provider
  * route ids cannot contain underscores (`PROVIDER_ROUTE_ID`), so this can

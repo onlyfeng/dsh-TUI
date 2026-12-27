@@ -30,6 +30,34 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
+const tarBin = process.platform === 'win32'
+  ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+  : 'tar'
+
+function pythonBin(): string | undefined {
+  if (process.platform !== 'win32') return 'python3'
+  for (const bin of ['python3', 'python']) {
+    try {
+      execFileSync(bin, ['-c', 'import zipfile, tarfile'], { stdio: 'ignore' })
+      return bin
+    } catch {
+      // The Windows Store alias exits 9009 without a real interpreter.
+    }
+  }
+  return undefined
+}
+
+function symlinkFile(target: string, path: string): boolean {
+  try {
+    symlinkSync(target, path)
+    return true
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? (error as NodeJS.ErrnoException).code : undefined
+    if (code === 'EPERM' || code === 'EACCES') return false
+    throw error
+  }
+}
+
 let failures = 0
 function check(name: string, condition: boolean, detail = ''): void {
   console.log(`${condition ? 'PASS' : 'FAIL'}: ${name}${detail === '' ? '' : `  (${detail})`}`)
@@ -145,17 +173,33 @@ if (typeof validateExtractedTree === 'function') {
     const linkDir = join(scratch, 'links')
     mkdirSync(linkDir, { recursive: true })
     writeFileSync(join(linkDir, 'dsh-tui'), 'binary')
-    symlinkSync('/etc/passwd', join(linkDir, 'link.txt'))
-    const linkCheck = validateExtractedTree(linkDir)
-    check('含文件符号链接的提取树被拒绝', !linkCheck.ok, JSON.stringify(linkCheck))
+    const canLink = symlinkFile('/etc/passwd', join(linkDir, 'link.txt'))
+    if (canLink) {
+      const linkCheck = validateExtractedTree(linkDir)
+      check('含文件符号链接的提取树被拒绝', !linkCheck.ok, JSON.stringify(linkCheck))
+    } else {
+      console.log('SKIP: 含文件符号链接的提取树被拒绝（当前进程不能创建文件符号链接）')
+    }
 
     // 目录型 symlink（嵌套在子目录里、指向外部）同样拒绝。
+    // Windows 上 junction 不需要符号链接特权，lstat 仍把它报成符号链接。
     const dirLink = join(scratch, 'dirlink')
     mkdirSync(join(dirLink, 'nested'), { recursive: true })
-    symlinkSync(scratch, join(dirLink, 'nested', 'escape'))
+    if (process.platform === 'win32') symlinkSync(scratch, join(dirLink, 'nested', 'escape'), 'junction')
+    else symlinkSync(scratch, join(dirLink, 'nested', 'escape'))
     const dirLinkCheck = validateExtractedTree(dirLink)
     check('含目录符号链接的提取树被拒绝', !dirLinkCheck.ok, JSON.stringify(dirLinkCheck))
 
+    verifyArchives(pythonBin(), canLink)
+  } finally {
+    try { rmSync(scratch, { recursive: true, force: true }) } catch { /* best effort */ }
+  }
+
+  function verifyArchives(python: string | undefined, canLink: boolean) {
+    if (python === undefined) {
+      console.log('SKIP: zip-slip / tar 符号链接 / 硬链接夹具（没有可用的 Python）')
+      return
+    }
     // 真实恶意 zip：python3 zipfile 允许写入 `../evil.txt` 成员（GNU/Info-ZIP
     // 工具拒绝创建），用更新管线同款 unzip 解压——Info-ZIP 会剥离 ../ 前缀
     // 并以非零码警告。断言 zip-slip 未发生（上级目录无 evil.txt）且树校验
@@ -164,7 +208,7 @@ if (typeof validateExtractedTree === 'function') {
     const extractOut = join(evilZipDir, 'extracted')
     mkdirSync(extractOut, { recursive: true })
     const evilZip = join(evilZipDir, 'evil.zip')
-    execFileSync('python3', [
+    execFileSync(python, [
       '-c',
       'import zipfile,sys;'
       + 'z=zipfile.ZipFile(sys.argv[1],"w");'
@@ -175,9 +219,11 @@ if (typeof validateExtractedTree === 'function') {
     ])
     let unzipExit = 0
     try {
-      execFileSync('unzip', ['-o', evilZip, '-d', extractOut], { stdio: 'ignore' })
-    } catch {
-      unzipExit = 1
+      if (process.platform === 'win32') execFileSync(tarBin, ['-xf', evilZip, '-C', extractOut], { stdio: 'ignore' })
+      else execFileSync('unzip', ['-o', evilZip, '-d', extractOut], { stdio: 'ignore' })
+    } catch (error) {
+      if (!(error instanceof Error && 'status' in error && typeof error.status === 'number')) throw error
+      unzipExit = error.status
     }
     const evilCheck = validateExtractedTree(extractOut)
     check(
@@ -197,7 +243,7 @@ if (typeof validateExtractedTree === 'function') {
     const tarOut = join(evilTarDir, 'extracted')
     mkdirSync(tarOut, { recursive: true })
     const evilTar = join(evilTarDir, 'evil.tar.gz')
-    execFileSync('python3', [
+    execFileSync(python, [
       '-c',
       'import tarfile,io,sys;'
       + 't=tarfile.open(sys.argv[1],"w:gz");'
@@ -207,13 +253,14 @@ if (typeof validateExtractedTree === 'function') {
       + 't.close()',
       evilTar,
     ])
-    execFileSync('tar', ['-xzf', evilTar, '-C', tarOut], { stdio: 'ignore' })
-    check(
-      'symlink 成员确实被 GNU tar 落地（fixture 有效性）',
-      existsQuiet(join(tarOut, 'link.txt')),
-    )
-    const tarCheck = validateExtractedTree(tarOut)
-    check('含 symlink 成员的 tar.gz 解压树被检测函数拒绝', !tarCheck.ok, JSON.stringify(tarCheck))
+    if (canLink) {
+      execFileSync(tarBin, ['-xzf', evilTar, '-C', tarOut], { stdio: 'ignore' })
+      check('symlink 成员确实被 tar 落地（fixture 有效性）', readdirSync(tarOut).includes('link.txt'))
+      const tarCheck = validateExtractedTree(tarOut)
+      check('含 symlink 成员的 tar.gz 解压树被检测函数拒绝', !tarCheck.ok, JSON.stringify(tarCheck))
+    } else {
+      console.log('SKIP: tar 符号链接夹具（当前进程不能创建文件符号链接）')
+    }
 
     // 硬链接成员（红队 P-6）：python3 tarfile 写 LNKTYPE 成员指向树内目标
     // ——树内目标让 GNU tar 成功落地 nlink=2 的硬链接（linkname 指向树外
@@ -225,7 +272,7 @@ if (typeof validateExtractedTree === 'function') {
     const hardOut = join(hardDir, 'extracted')
     mkdirSync(hardOut, { recursive: true })
     const hardTar = join(hardDir, 'hard.tar.gz')
-    execFileSync('python3', [
+    execFileSync(python, [
       '-c',
       'import tarfile,io,sys;'
       + 't=tarfile.open(sys.argv[1],"w:gz");'
@@ -236,7 +283,7 @@ if (typeof validateExtractedTree === 'function') {
       hardTar,
     ])
     try {
-      execFileSync('tar', ['-xzf', hardTar, '-C', hardOut], { stdio: 'ignore' })
+      execFileSync(tarBin, ['-xzf', hardTar, '-C', hardOut], { stdio: 'ignore' })
       const hardStat = statSync(join(hardOut, 'hard.txt'))
       if (hardStat.nlink > 1) {
         check(
@@ -252,8 +299,6 @@ if (typeof validateExtractedTree === 'function') {
     } catch (error) {
       console.log(`SKIP: 硬链接 fixture 解压失败（${error instanceof Error ? error.message : String(error)}），该环境跳过`)
     }
-  } finally {
-    try { rmSync(scratch, { recursive: true, force: true }) } catch { /* best effort */ }
   }
 }
 

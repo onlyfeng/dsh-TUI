@@ -92,7 +92,12 @@ For agy, an open session's `/login` offers advertised methods and saves Gemini k
 | `dsh-tui update` · `doctor` · `safe` | One-shot aligned upgrade · pre-flight checks · diagnostics & rescue |
 | `dsh-tui migrate [agent]` | Read-only import from Claude Code, Codex, OMP, zcode, or Grok Build |
 | `/model` `/kernel` `/resume` `/team` `/settings` | Model & effort · switch kernel · session manager · Agent Teams · settings |
+| `/copy [N]` | Copy the Nth most recent reply (default 1), counting only the last text reply per turn. Use `/copy 2` while the latest reply streams. |
 | `Ctrl+B` · `Ctrl+O` · `Ctrl+R` · `Esc×2` · `?` | Side panel · toggle details · project history search · rewind · all shortcuts |
+
+- On narrow screens, press **←** or click **Workspaces** on the current backend tab in `/resume`. Use **↑↓** to select, **Enter** or **→** to view, **m** for the menu, and **Esc** to return without losing the search. Orca on Windows uses VT arrow keys.
+- `/model` badges follow the UI language and fall back to English without changing the route.
+- Set `DSH_TUI_UPDATE_MANAGED_BY` for externally managed installs. This disables background checks and makes `/update` and `dsh-tui update` show the maintainer's instructions instead. For unmanaged portable builds, use `/update` inside the TUI.
 
 Full commands, Mermaid / LaTeX / Kitty & Sixel images (with colored half-block transcript thumbnails when graphics are unavailable), notifications, and mouse controls: [Interaction and commands](docs/interaction.en.md) · [User guide](docs/user-guide.en.md).
 
