@@ -79,7 +79,8 @@ if (isReplacement) {
     // group, the old parent included. Signal only the parent here, then die
     // the way an unhandled SIGINT would end the replacement.
     ack('adopted')
-    process.kill(process.ppid, 'SIGINT')
+    // Windows terminates the parent instead of delivering a catchable SIGINT.
+    if (process.platform !== 'win32') process.kill(process.ppid, 'SIGINT')
     setTimeout(() => process.exit(130), 200)
   } else {
     ack('adopted')
@@ -259,7 +260,8 @@ const stateTmp = mkdtempSync(join(tmpdir(), 'verify-handoff-atomic-'))
     const text = run.stdout ?? ''
     const stderr = run.stderr ?? ''
     const result = /E2E-RESULT (.*)/.exec(stderr)?.[1]
-    check('e2e interrupt-pre-ready: the old parent survives Ctrl+C and still restores the bracket once',
+    if (process.platform === 'win32') console.log('SKIP: cross-process SIGINT delivery; checking the interrupted child exit only')
+    check('e2e interrupt-pre-ready: the parent restores the bracket once after interruption',
       run.signal === null && (text.match(/\u001b\[\?1049l/g) ?? []).length === 1, 'signal=' + String(run.signal) + ' ' + JSON.stringify(text.slice(0, 160)))
     check('e2e interrupt-pre-ready: restartTui resolves the child code (130)',
       result !== undefined && JSON.parse(result).code === 130, stderr.slice(-200))
@@ -270,9 +272,10 @@ const stateTmp = mkdtempSync(join(tmpdir(), 'verify-handoff-atomic-'))
     const stderr = run.stderr ?? ''
     const result = /E2E-RESULT (.*)/.exec(stderr)?.[1]
     check('e2e killed-after-ready: the old parent restores the screen the dead replacement left behind',
-      (text.match(/\u001b\[\?1049l/g) ?? []).length === 1 && text.indexOf('\u001b[?1049l') > text.indexOf('CHILD-FIRST-FRAME')
-      && text.includes('\u001b[?1000l'), JSON.stringify(text.slice(-200)))
-    check('e2e killed-after-ready: restartTui reports the signal death as a crash (exit 1)',
+      text.includes('CHILD-FIRST-FRAME') && (text.match(/\u001b\[\?1049l/g) ?? []).length === 1
+      && text.indexOf('\u001b[?1049l') > text.indexOf('CHILD-FIRST-FRAME')
+      && text.includes('\u001b[?1000l') && text.includes('\u001b[?25h'), JSON.stringify(text.slice(-200)))
+    check('e2e killed-after-ready: restartTui reports the forced termination as a crash (exit 1)',
       result !== undefined && JSON.parse(result).code === 1, stderr.slice(-200))
   }
   {

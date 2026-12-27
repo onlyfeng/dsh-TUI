@@ -4936,9 +4936,8 @@ export async function restartTui(sessionId: string, options: TuiRestartOptions =
             }) + `${suffix}\n`,
           )
         } else if (outcome.kind === 'crashed') {
-          // A signal death after the first frame skipped the replacement's
-          // own exit cleanup, so the screen and input modes are still its.
-          if (handoff && signal !== null) restoreHandoffScreen()
+          // Windows reports a force-killed child as a nonzero exit without a signal.
+          if (handoff && (signal !== null || process.platform === 'win32')) restoreHandoffScreen()
           writeHandoffNotice(
             '\n' + formatHandoffNotice('crashed', {
               name: options.backendName ?? options.backend,
